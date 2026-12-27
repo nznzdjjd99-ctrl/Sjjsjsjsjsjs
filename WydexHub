@@ -1,0 +1,625 @@
+local KEY_REQUIRED = "wydexlua13"
+local Players,RunService,UIS,WS,Lgt,VU,Http=game:GetService("Players"),game:GetService("RunService"),game:GetService("UserInputService"),game:GetService("Workspace"),game:GetService("Lighting"),game:GetService("VirtualUser"),game:GetService("HttpService")
+local LP,TOP_SAFE,SAVE_FILE=Players.LocalPlayer,64,"WydexHub_Config.json"
+pcall(function() if type(delfile)=="function" and type(isfile)=="function" and isfile(SAVE_FILE) then delfile(SAVE_FILE) end end)
+local function deepCopy(t) local o={} for k,v in pairs(t) do o[k]=type(v)=="table" and deepCopy(v) or v end return o end
+local DefaultConfig={
+    Aimbot={Enabled=false,AlwaysLock=false,StickyTarget=false,TeamCheck=false,WallCheck=false,AllowBreakLock=false,BreakThresholdPx=180,BreakCooldown=0.35,Smoothness=0.25,FOV=150,FOVCircle=false,TargetPart="Head",Rainbow=false,GradAnim=false,GradSpeed=1.6,Hue=0.64,Saturation=0.9,Value=1,Hue2=0.82,Sat2=0.9,Val2=1},
+    ESP={Enabled=false,TeamCheck=false,Mode="Highlight",Outline=false,Fill=false,BoxOutline=false,Skeleton=false,FillTransparency=0.65,OutlineTransparency=0,Names=false,Distance=false,ShowHealth=false,ShowTool=false,HealthBar=false,Tracers=false,Rainbow=false,GradAnim=false,GradSpeed=1.6,MaxDistance=800,Hue=0,Saturation=0.9,Value=1,Hue2=0.62,Sat2=0.9,Val2=1,TextSize=13,ToolTextSize=11,HpBarScale=1,GuiScale=1,FriendEnabled=false,FriendNames="",FriendRainbow=false,FriendGradAnim=false,FriendGradSpeed=1.6,FriendHue=0.33,FriendSat=0.9,FriendVal=1,FriendHue2=0.52,FriendSat2=0.9,FriendVal2=1},
+    Visuals={Fullbright=false,CameraFOV=70,Crosshair=false,CrosshairLength=9,CrosshairThickness=2,CrosshairGap=5,CrosshairDot=false,CrosshairOutline=false,CrosshairDynamic=false,PotatoMode=false,NoFog=false,Rainbow=false,GradAnim=false,GradSpeed=1.6,Hue=0.6,Saturation=0.2,Value=1,Hue2=0.52,Sat2=0.9,Val2=1},
+    Aura={Enabled=false,Style="Ring",Radius=5.2,Speed=2.6,Particles=0,Rainbow=false,GradAnim=false,Hue=0.76,Saturation=0.95,Value=1,Hue2=0.52,Sat2=0.95,Val2=1},
+    Misc={
+        OverrideSpeed=false,WalkSpeed=16,OverrideJump=false,JumpPower=50,InfiniteJump=false,AutoJump=false,
+        Noclip=false,BHop=false,BHopBoost=6,BHopMaxSpeed=64,BHopAutoJump=false,
+        WallHop=false,WallHopDetectDist=3.4,WallHopTurnSpeed=12,
+        Spinbot=false,SpinSpeed=22,SpinPitch=0,Fly=false,FlySpeed=48,AntiAFK=false,TeleportDist=5,
+        FakeLag=false,FakeLagInterval=0.28,FakeLagHold=0.11,FakeLagMode="Freeze",FakeLagJitter=1.8
+    },
+    UI={Width=440,Height=275,Scale=1,BtnWidth=116,BtnHeight=28,MoveButtons=false,ButtonPositions={},ButtonSizes={},CustomButtons={}},
+}
+local Config=deepCopy(DefaultConfig)
+pcall(function()
+    local genv=getgenv and getgenv()
+    if genv and genv.WydexHubConns then
+        for _,cn in ipairs(genv.WydexHubConns) do pcall(function() cn:Disconnect() end) end
+        table.clear(genv.WydexHubConns)
+    end
+end)
+local HubConns={}
+local function trackConn(cn) table.insert(HubConns,cn); return cn end
+pcall(function() if getgenv then getgenv().WydexHubConns=HubConns end end)
+local function hasFS() return type(writefile)=="function" and type(readfile)=="function" and type(isfile)=="function" end
+local function merge(d,s) if type(s)~="table" then return end for k,v in pairs(s) do if type(v)=="table" and type(d[k])=="table" then merge(d[k],v) elseif d[k]~=nil then d[k]=v end end end
+local function saveConfig() if not hasFS() then return false end local ok,e=pcall(function() return Http:JSONEncode(Config) end) return ok and e and pcall(writefile,SAVE_FILE,e) or false end
+local function loadConfig() if not hasFS() then return false end local ex,r=pcall(isfile,SAVE_FILE) if not ex or not r then return false end local ok,raw=pcall(readfile,SAVE_FILE) if not ok or type(raw)~="string" then return false end local ok2,dec=pcall(function() return Http:JSONDecode(raw) end) if not ok2 or type(dec)~="table" then return false end merge(Config,dec); return true end
+local function getVP() local c=WS.CurrentCamera return (c and c.ViewportSize.X>0) and c.ViewportSize or Vector2.new(1280,720) end
+local function getParent()
+    local ok,fn=pcall(function() return gethui end)
+    if ok and type(fn)=="function" then
+        local r,g=pcall(fn)
+        if r and typeof(g)=="Instance" and pcall(function() local f=Instance.new("Folder"); f.Parent=g; f:Destroy() end) then return g end
+    end
+    local okC,cg=pcall(function() return game:GetService("CoreGui") end)
+    if okC and cg and pcall(function() local f=Instance.new("Folder"); f.Parent=cg; f:Destroy() end) then return cg end
+    return LP:WaitForChild("PlayerGui")
+end
+local parentGui=getParent()
+pcall(function() for _,o in ipairs(parentGui:GetChildren()) do if o.Name=="WydexHubUI" or o.Name=="WydexHubKeyUI" or o.Name=="WydexHighlights" then o:Destroy() end end end)
+pcall(function() for _,o in ipairs(WS:GetChildren()) do if o.Name=="WydexAuraFolder" then o:Destroy() end end)
+local function corner(i,r) local c=Instance.new("UICorner"); c.CornerRadius=UDim.new(0,r); c.Parent=i; return c end
+local function stroke(i,col,t) local s=Instance.new("UIStroke"); s.Color=col; s.Thickness=t or 1; s.Parent=i; return s end
+
+local function waitForValidKey(onUnlocked)
+    local genv=getgenv and getgenv()
+    if genv and genv.WydexHubKeyVerified==true then onUnlocked(); return end
+    local keyGui=Instance.new("ScreenGui"); keyGui.Name="WydexHubKeyUI"; keyGui.ResetOnSpawn=false; keyGui.IgnoreGuiInset=true; keyGui.DisplayOrder=20000; keyGui.Parent=parentGui
+    local card=Instance.new("Frame"); card.Size=UDim2.fromOffset(330,180); card.Position=UDim2.fromScale(0.5,0.5); card.AnchorPoint=Vector2.new(0.5,0.5); card.BackgroundColor3=Color3.fromRGB(20,23,31); card.Parent=keyGui; corner(card,14); stroke(card,Color3.fromRGB(80,96,155),1.2)
+    local title=Instance.new("TextLabel"); title.Size=UDim2.new(1,-24,0,28); title.Position=UDim2.fromOffset(12,12); title.BackgroundTransparency=1; title.Text="WYDEX HUB — KEY SYSTEM"; title.TextColor3=Color3.new(1,1,1); title.Font=Enum.Font.GothamBold; title.TextSize=14; title.Parent=card
+    local box=Instance.new("TextBox"); box.Size=UDim2.new(1,-32,0,38); box.Position=UDim2.fromOffset(16,52); box.BackgroundColor3=Color3.fromRGB(32,36,48); box.PlaceholderText="Введите ключ..."; box.Text=""; box.TextColor3=Color3.new(1,1,1); box.PlaceholderColor3=Color3.fromRGB(145,155,175); box.Font=Enum.Font.GothamMedium; box.TextSize=13; box.ClearTextOnFocus=false; box.Parent=card; corner(box,9); stroke(box,Color3.fromRGB(58,66,88))
+    local status=Instance.new("TextLabel"); status.Size=UDim2.new(1,-32,0,20); status.Position=UDim2.fromOffset(16,96); status.BackgroundTransparency=1; status.Text="Доступ закрыт до ввода ключа"; status.TextColor3=Color3.fromRGB(210,165,90); status.Font=Enum.Font.GothamMedium; status.TextSize=11; status.Parent=card
+    local btn=Instance.new("TextButton"); btn.Size=UDim2.new(1,-32,0,38); btn.Position=UDim2.fromOffset(16,124); btn.BackgroundColor3=Color3.fromRGB(68,92,220); btn.Text="Проверить ключ"; btn.TextColor3=Color3.new(1,1,1); btn.Font=Enum.Font.GothamBold; btn.TextSize=13; btn.Parent=card; corner(btn,9)
+    local function check()
+        local entered=(box.Text or ""):match("^%s*(.-)%s*$")
+        if entered==KEY_REQUIRED then
+            if genv then genv.WydexHubKeyVerified=true end
+            status.TextColor3=Color3.fromRGB(85,215,135); status.Text="Ключ верный, загрузка..."
+            task.wait(0.2); pcall(function() keyGui:Destroy() end)
+            local ok,err=pcall(onUnlocked)
+            if not ok then warn("[WydexHub UI error]", err) end
+        else
+            status.TextColor3=Color3.fromRGB(235,85,95); status.Text="Неверный ключ! Доступ запрещён."
+        end
+    end
+    btn.MouseButton1Click:Connect(check); box.FocusLost:Connect(function(enter) if enter then check() end end)
+end
+
+waitForValidKey(function()
+    local HighlightFolder=Instance.new("Folder"); HighlightFolder.Name="WydexHighlights"; HighlightFolder.Parent=parentGui
+    local AuraFolder=Instance.new("Folder"); AuraFolder.Name="WydexAuraFolder"; AuraFolder.Parent=WS
+    local ScreenGui=Instance.new("ScreenGui"); ScreenGui.Name="WydexHubUI"; ScreenGui.ResetOnSpawn=false; ScreenGui.IgnoreGuiInset=true; ScreenGui.DisplayOrder=15000; ScreenGui.Parent=parentGui
+    local OverlayLayer=Instance.new("Frame"); OverlayLayer.Size=UDim2.fromScale(1,1); OverlayLayer.BackgroundTransparency=1; OverlayLayer.ClipsDescendants=true; OverlayLayer.Parent=ScreenGui
+    local fovFrame=Instance.new("Frame"); fovFrame.AnchorPoint=Vector2.new(0.5,0.5); fovFrame.BackgroundTransparency=1; fovFrame.Visible=false; fovFrame.ZIndex=2; fovFrame.Parent=OverlayLayer; corner(fovFrame,999)
+    local fovOuter=Instance.new("Frame"); fovOuter.AnchorPoint=Vector2.new(0.5,0.5); fovOuter.Position=UDim2.fromScale(0.5,0.5); fovOuter.Size=UDim2.new(1,4,1,4); fovOuter.BackgroundTransparency=1; fovOuter.ZIndex=1; fovOuter.Parent=fovFrame; corner(fovOuter,999); stroke(fovOuter,Color3.fromRGB(8,10,14),1)
+    local fovInner=Instance.new("Frame"); fovInner.AnchorPoint=Vector2.new(0.5,0.5); fovInner.Position=UDim2.fromScale(0.5,0.5); fovInner.Size=UDim2.new(1,-4,1,-4); fovInner.BackgroundTransparency=1; fovInner.ZIndex=1; fovInner.Parent=fovFrame; corner(fovInner,999); stroke(fovInner,Color3.fromRGB(8,10,14),1)
+    local fovStroke=stroke(fovFrame,Color3.new(1,1,1),1.8); local fovGrad=Instance.new("UIGradient",fovStroke)
+    local function buildCrosshair(parent,z)
+        local root=Instance.new("Frame"); root.Size=UDim2.fromScale(1,1); root.BackgroundTransparency=1; root.ZIndex=z; root.Parent=parent
+        local function arm() local f=Instance.new("Frame"); f.BorderSizePixel=0; f.BackgroundColor3=Color3.new(1,1,1); f.ZIndex=z+1; f.Parent=root; local st=stroke(f,Color3.fromRGB(10,12,18),1); local g=Instance.new("UIGradient",f); return f,st,g end
+        local L,Ls,Lg=arm(); local R,Rs,Rg=arm(); local T,Ts,Tg=arm(); local B,Bs,Bg=arm()
+        local dot=Instance.new("Frame"); dot.BorderSizePixel=0; dot.BackgroundColor3=Color3.new(1,1,1); dot.ZIndex=z+2; dot.Parent=root; corner(dot,999)
+        local dotSt=stroke(dot,Color3.fromRGB(10,12,18),1); local dotG=Instance.new("UIGradient",dot)
+        return {root=root,L=L,R=R,T=T,B=B,dot=dot,dotSt=dotSt,strokes={Ls,Rs,Ts,Bs},grads={Lg,Rg,Tg,Bg,dotG}}
+    end
+    local function applyCrosshair(ch,cx,cy,len,th,gap,dotOn,outOn,seq,shift)
+        local l,t,g=math.max(1,math.floor(len+0.5)),math.max(1,math.floor(th+0.5)),math.max(0,math.floor(gap+0.5)); local hx,hy=math.floor(cx+0.5),math.floor(cy+0.5)
+        ch.L.Size=UDim2.fromOffset(l,t); ch.L.Position=UDim2.fromOffset(hx-g-l,hy-math.floor(t*0.5)); ch.R.Size=UDim2.fromOffset(l,t); ch.R.Position=UDim2.fromOffset(hx+g,hy-math.floor(t*0.5))
+        ch.T.Size=UDim2.fromOffset(t,l); ch.T.Position=UDim2.fromOffset(hx-math.floor(t*0.5),hy-g-l); ch.B.Size=UDim2.fromOffset(t,l); ch.B.Position=UDim2.fromOffset(hx-math.floor(t*0.5),hy+g)
+        ch.dot.Visible=dotOn; local ds=math.max(2,t); ch.dot.Size=UDim2.fromOffset(ds,ds); ch.dot.Position=UDim2.fromOffset(hx-math.floor(ds*0.5),hy-math.floor(ds*0.5))
+        ch.dotSt.Thickness=outOn and 1 or 0; for _,st in ipairs(ch.strokes) do st.Thickness=outOn and 1 or 0 end
+        for i,gr in ipairs(ch.grads) do gr.Color=seq; gr.Offset=(i%2==1) and Vector2.new(shift,0) or Vector2.new(0,shift) end
+    end
+    local Crosshair=buildCrosshair(OverlayLayer,3); Crosshair.root.Visible=false
+    local QuickLayer=Instance.new("Frame"); QuickLayer.Size=UDim2.fromScale(1,1); QuickLayer.BackgroundTransparency=1; QuickLayer.ZIndex=5; QuickLayer.Parent=ScreenGui
+    local quickRegistry,customBtns={},{}
+    local syncAll,rebuildCustomBtns=function() end,function() end
+    local function clampPos(x,y,w,h) local vp=getVP(); return math.clamp(x,4,math.max(4,vp.X-w-4)),math.clamp(y,4,math.max(4,vp.Y-h-4)) end
+    local function getBtnSize(id,scaleW)
+        local saved=Config.UI.ButtonSizes and Config.UI.ButtonSizes[id]
+        local baseW=math.clamp(tonumber(Config.UI.BtnWidth) or 116,56,260)
+        local baseH=math.clamp(tonumber(Config.UI.BtnHeight) or 28,22,90)
+        local w=type(saved)=="table" and tonumber(saved.w) or (scaleW and math.floor(baseW*scaleW+0.5) or baseW)
+        local h=type(saved)=="table" and tonumber(saved.h) or baseH
+        return math.clamp(math.floor(w+0.5),44,300),math.clamp(math.floor(h+0.5),20,120)
+    end
+    local function registerQuickBtn(id,btn,defaultPos,clickCb,scaleW)
+        btn.Parent=QuickLayer; btn.Active=true; btn.ZIndex=Config.UI.MoveButtons and 32 or 6
+        local bw,bh=getBtnSize(id,scaleW); btn.Size=UDim2.fromOffset(bw,bh)
+        local grip=Instance.new("TextButton"); grip.Name="ResizeGrip"; grip.Size=UDim2.fromOffset(14,14); grip.Position=UDim2.new(1,-12,1,-12); grip.BackgroundColor3=Color3.fromRGB(95,120,255); grip.Text="↘"; grip.TextColor3=Color3.new(1,1,1); grip.Font=Enum.Font.GothamBold; grip.TextSize=9; grip.ZIndex=40; grip.Visible=Config.UI.MoveButtons==true; grip.Parent=btn; corner(grip,4)
+        table.insert(quickRegistry,{id=id,btn=btn,grip=grip,scaleW=scaleW,defaultPos=defaultPos,clickCb=clickCb})
+        local saved=Config.UI.ButtonPositions and Config.UI.ButtonPositions[id]
+        if type(saved)=="table" and tonumber(saved.x) and tonumber(saved.y) then local cx,cy=clampPos(saved.x,saved.y,bw,bh); btn.Position=UDim2.fromOffset(cx,cy) else btn.Position=defaultPos end
+        local d,m,resizing,s0,p0,sz0,kind=false,false,false,Vector2.zero,btn.Position,btn.Size,nil
+        trackConn(grip.InputBegan:Connect(function(i) if not Config.UI.MoveButtons then return end; if i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch then resizing,kind=true,i.UserInputType; s0=i.Position; sz0=btn.Size end end))
+        trackConn(btn.InputBegan:Connect(function(i) if resizing then return end; if i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch then d,m,kind=true,false,i.UserInputType; s0=i.Position; p0=btn.Position end end))
+        trackConn(UIS.InputChanged:Connect(function(i)
+            if resizing and Config.UI.MoveButtons and i.UserInputType==kind then
+                local dl=i.Position-s0
+                local nw=math.clamp(math.floor(sz0.X.Offset+dl.X+0.5),44,300)
+                local nh=math.clamp(math.floor(sz0.Y.Offset+dl.Y+0.5),20,120)
+                btn.Size=UDim2.fromOffset(nw,nh)
+            elseif d and Config.UI.MoveButtons and i.UserInputType==kind then
+                local dl=i.Position-s0; if dl.Magnitude>4 then m=true end
+                if m then local nx,ny=clampPos(p0.X.Offset+dl.X,p0.Y.Offset+dl.Y,btn.AbsoluteSize.X,btn.AbsoluteSize.Y); btn.Position=UDim2.fromOffset(nx,ny) end
+            end
+        end))
+        trackConn(UIS.InputEnded:Connect(function(i)
+            if resizing and i.UserInputType==kind then
+                resizing,kind=false,nil
+                Config.UI.ButtonSizes=Config.UI.ButtonSizes or {}
+                Config.UI.ButtonSizes[id]={w=btn.Size.X.Offset,h=btn.Size.Y.Offset}
+            elseif d and i.UserInputType==kind then
+                d,kind=false,nil
+                if Config.UI.MoveButtons and m then Config.UI.ButtonPositions=Config.UI.ButtonPositions or {}; Config.UI.ButtonPositions[id]={x=btn.Position.X.Offset,y=btn.Position.Y.Offset}
+                elseif not m and clickCb then clickCb() end
+            end
+        end))
+    end
+    local function qBtn(txt,bg) local b=Instance.new("TextButton"); b.BackgroundColor3=bg; b.Text=txt; b.TextColor3=Color3.new(1,1,1); b.Font=Enum.Font.GothamBold; b.TextSize=10; corner(b,8); stroke(b,Color3.fromRGB(65,74,96)); return b end
+    local vpInit=getVP()
+    local QuickAimBtn=qBtn("Aimbot: OFF",Color3.fromRGB(30,34,46)); local QuickBhopBtn=qBtn("BHop: OFF",Color3.fromRGB(30,34,46)); local QuickTpBtn=qBtn("TP +5m",Color3.fromRGB(58,86,210)); local AimHoldBtn=qBtn("AIM HOLD",Color3.fromRGB(36,40,54))
+    local aimHoldActive,lockSuppressedUntil=false,0
+    local function setAimHold(state)
+        aimHoldActive=state
+        if getgenv().WydexHubEnv then getgenv().WydexHubEnv.aimHoldActive=state end
+        AimHoldBtn.BackgroundColor3=state and Color3.fromRGB(68,175,115) or Color3.fromRGB(36,40,54)
+    end
+    trackConn(AimHoldBtn.MouseButton1Down:Connect(function() if Config.UI.MoveButtons then return end; lockSuppressedUntil=0; setAimHold(true) end))
+    local function relHold() setAimHold(false) end
+    trackConn(AimHoldBtn.MouseButton1Up:Connect(relHold)); trackConn(AimHoldBtn.MouseLeave:Connect(relHold))
+    local OpenToggleBtn=qBtn("WYDEX HUB +",Color3.fromRGB(24,27,35)); OpenToggleBtn.TextSize=11; stroke(OpenToggleBtn,Color3.fromRGB(95,120,255),1.3)
+    local menuOpen,activeTabName,forceToggleMenu=true,nil,nil
+    registerQuickBtn("QuickAim",QuickAimBtn,UDim2.fromOffset(math.max(8,vpInit.X-178),TOP_SAFE),function() Config.Aimbot.Enabled=not Config.Aimbot.Enabled; syncAll() end)
+    registerQuickBtn("QuickBhop",QuickBhopBtn,UDim2.fromOffset(math.max(8,vpInit.X-178),TOP_SAFE+34),function() Config.Misc.BHop=not Config.Misc.BHop; syncAll() end)
+    registerQuickBtn("QuickTp",QuickTpBtn,UDim2.fromOffset(math.max(8,vpInit.X-178),TOP_SAFE+68),function() local r=LP.Character and LP.Character:FindFirstChild("HumanoidRootPart"); local c=WS.CurrentCamera; if r and c then local f=Vector3.new(c.CFrame.LookVector.X,0,c.CFrame.LookVector.Z); if f.Magnitude>0.01 then r.CFrame+=f.Unit*Config.Misc.TeleportDist end end end)
+    registerQuickBtn("AimHold",AimHoldBtn,UDim2.fromOffset(math.max(8,vpInit.X-134),TOP_SAFE+102),nil,0.68)
+    registerQuickBtn("OpenToggle",OpenToggleBtn,UDim2.fromOffset(16,TOP_SAFE),function() if forceToggleMenu then forceToggleMenu() end end)
+    local vp0=getVP()
+    local Main=Instance.new("Frame"); Main.Name="Main"; Main.Size=UDim2.fromOffset(Config.UI.Width,Config.UI.Height); Main.Position=UDim2.fromOffset(math.max(12,math.floor((vp0.X-Config.UI.Width)*0.5)),math.max(TOP_SAFE,math.floor((vp0.Y-Config.UI.Height)*0.5))); Main.BackgroundColor3=Color3.fromRGB(18,20,26); Main.BorderSizePixel=0; Main.ClipsDescendants=true; Main.Visible=true; Main.ZIndex=10; Main.Parent=ScreenGui; corner(Main,14); stroke(Main,Color3.fromRGB(48,54,70))
+    local UIScale=Instance.new("UIScale"); UIScale.Scale=Config.UI.Scale; UIScale.Parent=Main
+    local EspPreviewFrame=Instance.new("Frame"); EspPreviewFrame.Size=UDim2.fromOffset(176,275); EspPreviewFrame.BackgroundColor3=Color3.fromRGB(18,20,26); EspPreviewFrame.Visible=false; EspPreviewFrame.ZIndex=12; EspPreviewFrame.Parent=ScreenGui; corner(EspPreviewFrame,14); stroke(EspPreviewFrame,Color3.fromRGB(48,54,70))
+    local previewTitle=Instance.new("TextLabel"); previewTitle.Size=UDim2.new(1,-16,0,26); previewTitle.Position=UDim2.fromOffset(8,4); previewTitle.BackgroundTransparency=1; previewTitle.Text="ESP PREVIEW (R6)"; previewTitle.TextColor3=Color3.new(1,1,1); previewTitle.Font=Enum.Font.GothamBold; previewTitle.TextSize=11; previewTitle.ZIndex=15; previewTitle.Parent=EspPreviewFrame
+    local previewTracer=Instance.new("Frame"); previewTracer.AnchorPoint=Vector2.new(0.5,0.5); previewTracer.BorderSizePixel=0; previewTracer.Visible=false; previewTracer.ZIndex=13; previewTracer.Parent=EspPreviewFrame; local previewTracerStroke=stroke(previewTracer,Color3.fromRGB(8,10,14),1); local previewTracerGrad=Instance.new("UIGradient",previewTracer)
+    local previewHeader=Instance.new("TextLabel"); previewHeader.Size=UDim2.new(1,-12,0,18); previewHeader.Position=UDim2.fromOffset(6,32); previewHeader.BackgroundTransparency=1; previewHeader.Font=Enum.Font.GothamBold; previewHeader.TextStrokeColor3=Color3.fromRGB(8,10,14); previewHeader.TextStrokeTransparency=0; previewHeader.ZIndex=18; previewHeader.Parent=EspPreviewFrame; local previewHeaderGrad=Instance.new("UIGradient",previewHeader)
+    local previewTool=Instance.new("TextLabel"); previewTool.Size=UDim2.new(1,-12,0,14); previewTool.Position=UDim2.fromOffset(6,50); previewTool.BackgroundTransparency=1; previewTool.Font=Enum.Font.GothamMedium; previewTool.TextColor3=Color3.new(1,1,1); previewTool.TextStrokeColor3=Color3.fromRGB(8,10,14); previewTool.TextStrokeTransparency=0; previewTool.ZIndex=18; previewTool.Parent=EspPreviewFrame
+    local previewHpBg=Instance.new("Frame"); previewHpBg.Size=UDim2.new(0.7,0,0,6); previewHpBg.AnchorPoint=Vector2.new(0.5,0); previewHpBg.Position=UDim2.new(0.5,0,0,67); previewHpBg.BackgroundColor3=Color3.fromRGB(20,22,28); previewHpBg.BorderSizePixel=0; previewHpBg.ZIndex=18; previewHpBg.Parent=EspPreviewFrame; corner(previewHpBg,3); stroke(previewHpBg,Color3.fromRGB(8,10,14),1)
+    local previewHpFill=Instance.new("Frame"); previewHpFill.Size=UDim2.fromScale(0.82,1); previewHpFill.BackgroundColor3=Color3.new(1,1,1); previewHpFill.BorderSizePixel=0; previewHpFill.ZIndex=19; previewHpFill.Parent=previewHpBg; corner(previewHpFill,3)
+    local previewHpGrad=Instance.new("UIGradient",previewHpFill); previewHpGrad.Color=ColorSequence.new({ColorSequenceKeypoint.new(0,Color3.fromRGB(220,65,65)),ColorSequenceKeypoint.new(1,Color3.fromRGB(68,210,120))})
+    local rigContainer=Instance.new("Frame"); rigContainer.Size=UDim2.fromOffset(110,156); rigContainer.AnchorPoint=Vector2.new(0.5,0); rigContainer.Position=UDim2.new(0.5,0,0,86); rigContainer.BackgroundTransparency=1; rigContainer.ZIndex=15; rigContainer.Parent=EspPreviewFrame
+    local r6Parts={}
+    for _,d in ipairs({{"Head",41,4,28,28},{"Torso",31,36,48,56},{"LeftArm",5,36,22,56},{"RightArm",83,36,22,56},{"LeftLeg",31,96,22,56},{"RightLeg",57,96,22,56}}) do
+        local p=Instance.new("Frame"); p.Position=UDim2.fromOffset(d[2],d[3]); p.Size=UDim2.fromOffset(d[4],d[5]); p.BorderSizePixel=0; p.ZIndex=16; p.Parent=rigContainer; corner(p,d[1]=="Head" and 8 or 3)
+        local pg=Instance.new("UIGradient",p); local st=stroke(p,Color3.new(1,1,1),1.5); local sg=Instance.new("UIGradient",st)
+        local outer=Instance.new("Frame"); outer.AnchorPoint=Vector2.new(0.5,0.5); outer.Position=UDim2.fromScale(0.5,0.5); outer.Size=UDim2.new(1,3,1,3); outer.BackgroundTransparency=1; outer.ZIndex=15; outer.Parent=p; corner(outer,d[1]=="Head" and 9 or 4); stroke(outer,Color3.fromRGB(8,10,14),1)
+        r6Parts[d[1]]={frame=p,fGrad=pg,stroke=st,sGrad=sg}
+    end
+    local ChPreviewFrame=Instance.new("Frame"); ChPreviewFrame.Size=UDim2.fromOffset(176,275); ChPreviewFrame.BackgroundColor3=Color3.fromRGB(18,20,26); ChPreviewFrame.Visible=false; ChPreviewFrame.ZIndex=12; ChPreviewFrame.Parent=ScreenGui; corner(ChPreviewFrame,14); stroke(ChPreviewFrame,Color3.fromRGB(48,54,70))
+    local chPrevTitle=Instance.new("TextLabel"); chPrevTitle.Size=UDim2.new(1,-16,0,26); chPrevTitle.Position=UDim2.fromOffset(8,4); chPrevTitle.BackgroundTransparency=1; chPrevTitle.Text="CROSSHAIR PREVIEW (CS)"; chPrevTitle.TextColor3=Color3.new(1,1,1); chPrevTitle.Font=Enum.Font.GothamBold; chPrevTitle.TextSize=10; chPrevTitle.ZIndex=15; chPrevTitle.Parent=ChPreviewFrame
+    local chArena=Instance.new("Frame"); chArena.Size=UDim2.new(1,-20,1,-44); chArena.Position=UDim2.fromOffset(10,34); chArena.BackgroundColor3=Color3.fromRGB(26,30,39); chArena.ClipsDescendants=true; chArena.ZIndex=13; chArena.Parent=ChPreviewFrame; corner(chArena,10); stroke(chArena,Color3.fromRGB(44,50,64))
+    local chPreview=buildCrosshair(chArena,15)
+    local function posPrev()
+        local showEsp,showCh=menuOpen and activeTabName=="ESP",menuOpen and activeTabName=="Visuals"
+        EspPreviewFrame.Visible=showEsp; ChPreviewFrame.Visible=showCh
+        local sc=math.clamp(tonumber(Config.UI.Scale) or 1,0.35,1.5); local gap=math.max(8,math.floor(10*sc)); local h=math.max(210,math.floor(Main.AbsoluteSize.Y/math.max(sc,0.01)))
+        local pos=UDim2.fromOffset(Main.AbsolutePosition.X+Main.AbsoluteSize.X+gap,Main.AbsolutePosition.Y)
+        if showEsp then EspPreviewFrame.Size=UDim2.fromOffset(176,h); EspPreviewFrame.Position=pos end
+        if showCh then ChPreviewFrame.Size=UDim2.fromOffset(176,h); ChPreviewFrame.Position=pos end
+    end
+    local function updateEspPreview(c1,c2,clk,shift)
+        posPrev(); if not EspPreviewFrame.Visible then return end
+        local gs,hs,ts,tts=Config.ESP.GuiScale,Config.ESP.HpBarScale,Config.ESP.TextSize,Config.ESP.ToolTextSize; local parts={}; if Config.ESP.Names then table.insert(parts,"Player") end; if Config.ESP.ShowHealth then table.insert(parts,"[82/100 HP]") end; if Config.ESP.Distance then table.insert(parts,"[42m]") end
+        local seq=ColorSequence.new({ColorSequenceKeypoint.new(0,c1),ColorSequenceKeypoint.new(0.5,c1:Lerp(c2,0.5)),ColorSequenceKeypoint.new(1,c2)})
+        previewHeader.Visible=#parts>0; previewHeader.Text=table.concat(parts," "); previewHeader.TextColor3=Color3.new(1,1,1); previewHeader.TextSize=math.clamp(math.floor(ts*0.85*gs+0.5),9,18); previewHeaderGrad.Color=seq; previewHeaderGrad.Offset=Vector2.new(shift,0)
+        previewTool.Visible=Config.ESP.ShowTool; previewTool.Text="[AK-47]"; previewTool.TextSize=math.clamp(math.floor(tts*0.9*gs+0.5),8,15); previewHpBg.Visible=Config.ESP.HealthBar; previewHpBg.Size=UDim2.new(math.clamp(0.7*hs,0.35,0.95),0,0,math.clamp(math.floor(6*hs+0.5),4,12))
+        local useHl=(Config.ESP.Mode=="Highlight" or Config.ESP.Mode=="All")
+        local fa,oa=(useHl and Config.ESP.Fill) and math.clamp(Config.ESP.FillTransparency,0.15,0.9) or 1,(useHl and Config.ESP.Outline) and math.clamp(Config.ESP.OutlineTransparency,0,0.85) or 1
+        for _,it in pairs(r6Parts) do it.frame.BackgroundColor3=Color3.new(1,1,1); it.frame.BackgroundTransparency=fa; it.fGrad.Color=seq; it.fGrad.Rotation=35; it.fGrad.Offset=Vector2.new(shift,0); it.stroke.Color=Color3.new(1,1,1); it.stroke.Transparency=oa; it.sGrad.Color=seq; it.sGrad.Rotation=35; it.sGrad.Offset=Vector2.new(shift,0); it.stroke.Thickness=(useHl and Config.ESP.Outline) and 1.5 or 0 end
+        previewTracer.Visible=Config.ESP.Tracers
+        if Config.ESP.Tracers then local o=Vector2.new(EspPreviewFrame.AbsoluteSize.X*0.5,EspPreviewFrame.AbsoluteSize.Y-10); local t=Vector2.new(rigContainer.AbsolutePosition.X-EspPreviewFrame.AbsolutePosition.X+55,rigContainer.AbsolutePosition.Y-EspPreviewFrame.AbsolutePosition.Y+85); local d=t-o; previewTracer.BackgroundColor3=Color3.new(1,1,1); previewTracer.Size=UDim2.fromOffset(d.Magnitude,2); previewTracer.Position=UDim2.fromOffset((o.X+t.X)*0.5,(o.Y+t.Y)*0.5); previewTracer.Rotation=math.deg(math.atan2(d.Y,d.X)); previewTracerStroke.Transparency=0; previewTracerGrad.Color=seq; previewTracerGrad.Offset=Vector2.new(shift,0) end
+        previewTitle.Text="ESP: "..tostring(Config.ESP.Mode)
+    end
+    local function updateChPreview(seq,shift,dynGap) posPrev(); if not ChPreviewFrame.Visible then return end; applyCrosshair(chPreview,chArena.AbsoluteSize.X*0.5,chArena.AbsoluteSize.Y*0.5,Config.Visuals.CrosshairLength,Config.Visuals.CrosshairThickness,dynGap,Config.Visuals.CrosshairDot,Config.Visuals.CrosshairOutline,seq,shift) end
+    local function applyMenuSize(recenter)
+        Config.UI.Width=math.clamp(tonumber(Config.UI.Width) or 440,280,1100); Config.UI.Height=math.clamp(tonumber(Config.UI.Height) or 275,180,760); Config.UI.Scale=math.clamp(tonumber(Config.UI.Scale) or 1,0.35,1.5)
+        ScreenGui.Enabled=true; OpenToggleBtn.Visible=true; Main.Visible=menuOpen; OpenToggleBtn.BackgroundColor3=menuOpen and Color3.fromRGB(42,62,148) or Color3.fromRGB(24,27,35); OpenToggleBtn.Text=menuOpen and "WYDEX HUB" or "WYDEX HUB +"
+        if not menuOpen then EspPreviewFrame.Visible=false; ChPreviewFrame.Visible=false; return end
+        local vp=getVP(); local sw,sh=Config.UI.Width*Config.UI.Scale,Config.UI.Height*Config.UI.Scale; local pos=recenter and UDim2.fromOffset(math.max(12,math.floor((vp.X-sw)*0.5)),math.max(TOP_SAFE,math.floor((vp.Y-sh)*0.5))) or Main.Position
+        UIScale.Scale=Config.UI.Scale; Main.Size=UDim2.fromOffset(Config.UI.Width,Config.UI.Height); local x,y=pos.X.Offset,pos.Y.Offset; if x<8 or x+sw>vp.X-8 or y<TOP_SAFE or y+sh>vp.Y-8 then x,y=math.max(12,math.floor((vp.X-sw)*0.5)),math.max(TOP_SAFE,math.floor((vp.Y-sh)*0.5)) end
+        Main.Position=UDim2.fromOffset(x,y); posPrev()
+    end
+    forceToggleMenu=function(s) menuOpen=(s==nil) and not menuOpen or s; applyMenuSize(false) end
+    local TopBar=Instance.new("Frame"); TopBar.Size=UDim2.new(1,0,0,40); TopBar.BackgroundColor3=Color3.fromRGB(24,27,35); TopBar.Active=true; TopBar.ZIndex=15; TopBar.Parent=Main; corner(TopBar,14)
+    local Title=Instance.new("TextLabel"); Title.Size=UDim2.new(1,-110,1,0); Title.Position=UDim2.fromOffset(16,0); Title.BackgroundTransparency=1; Title.Text="WYDEX HUB"; Title.TextColor3=Color3.new(1,1,1); Title.Font=Enum.Font.GothamBold; Title.TextSize=14; Title.TextXAlignment=Enum.TextXAlignment.Left; Title.ZIndex=16; Title.Parent=TopBar
+    local CloseBtn=Instance.new("TextButton"); CloseBtn.Size=UDim2.fromOffset(64,26); CloseBtn.Position=UDim2.new(1,-76,0.5,-13); CloseBtn.BackgroundColor3=Color3.fromRGB(42,48,64); CloseBtn.Text="Hide"; CloseBtn.TextColor3=Color3.new(1,1,1); CloseBtn.Font=Enum.Font.GothamMedium; CloseBtn.TextSize=12; CloseBtn.ZIndex=17; CloseBtn.Parent=TopBar; corner(CloseBtn,8)
+    local function drag(h,t) local d,m,s0,p0,kind=false,false,Vector2.zero,t.Position,nil; trackConn(h.InputBegan:Connect(function(i) if i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch then d,m,kind=true,false,i.UserInputType; s0=i.Position; p0=t.Position end end)); trackConn(UIS.InputChanged:Connect(function(i) if d and i.UserInputType==kind then local dl=i.Position-s0; if dl.Magnitude>6 then m=true end; if m then t.Position=UDim2.fromOffset(p0.X.Offset+dl.X,p0.Y.Offset+dl.Y); posPrev() end end end)); trackConn(UIS.InputEnded:Connect(function(i) if d and i.UserInputType==kind then d,kind=false,nil end end)) end
+    drag(TopBar,Main); trackConn(CloseBtn.MouseButton1Click:Connect(function() forceToggleMenu(false) end)); trackConn(UIS.InputBegan:Connect(function(i,gp) if not gp and i.KeyCode==Enum.KeyCode.RightShift then forceToggleMenu() end end))
+    local ContentHost=Instance.new("Frame"); ContentHost.Size=UDim2.new(1,-162,1,-52); ContentHost.Position=UDim2.fromOffset(10,46); ContentHost.BackgroundTransparency=1; ContentHost.ClipsDescendants=true; ContentHost.ZIndex=12; ContentHost.Parent=Main
+    local SideScroll=Instance.new("ScrollingFrame"); SideScroll.Size=UDim2.new(0,136,1,-52); SideScroll.Position=UDim2.new(1,-146,0,46); SideScroll.BackgroundColor3=Color3.fromRGB(22,25,32); SideScroll.ScrollBarThickness=6; SideScroll.ZIndex=12; SideScroll.Parent=Main; corner(SideScroll,12); stroke(SideScroll,Color3.fromRGB(38,44,58))
+    local SideLayout=Instance.new("UIListLayout"); SideLayout.Padding=UDim.new(0,6); SideLayout.Parent=SideScroll; local sp=Instance.new("UIPadding"); sp.PaddingTop,sp.PaddingBottom,sp.PaddingLeft,sp.PaddingRight=UDim.new(0,8),UDim.new(0,8),UDim.new(0,8),UDim.new(0,8); sp.Parent=SideScroll
+    trackConn(SideLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function() SideScroll.CanvasSize=UDim2.new(0,0,0,SideLayout.AbsoluteContentSize.Y+24) end))
+    local Pages,TabButtons,SyncCallbacks={},{},{}
+    local function refCanvas(pg) local l=pg:FindFirstChildOfClass("UIListLayout"); if l then pg.CanvasSize=UDim2.new(0,0,0,math.max(l.AbsoluteContentSize.Y+36,pg.AbsoluteSize.Y+1)) end end
+    local function selectTab(name) if activeTabName==name then return end; activeTabName=name; for k,b in pairs(TabButtons) do b.BackgroundColor3=k==name and Color3.fromRGB(68,92,220) or Color3.fromRGB(32,36,46) end; for k,pg in pairs(Pages) do pg.Visible=k==name; if k==name then pg.CanvasPosition=Vector2.zero; task.defer(refCanvas,pg) end end; posPrev() end
+    for _,name in ipairs({"Aimbot","ESP","Visuals","Aura","Buttons","Misc"}) do
+        local pg=Instance.new("ScrollingFrame"); pg.Size=UDim2.fromScale(1,1); pg.BackgroundColor3=Color3.fromRGB(22,25,32); pg.ScrollBarThickness=8; pg.ZIndex=13; pg.Visible=false; pg.Parent=ContentHost; corner(pg,12); stroke(pg,Color3.fromRGB(38,44,58))
+        local l=Instance.new("UIListLayout"); l.Padding=UDim.new(0,5); l.Parent=pg; local pd=Instance.new("UIPadding"); pd.PaddingTop,pd.PaddingBottom,pd.PaddingLeft,pd.PaddingRight=UDim.new(0,8),UDim.new(0,18),UDim.new(0,8),UDim.new(0,14); pd.Parent=pg
+        trackConn(l:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function() refCanvas(pg) end)); Pages[name]=pg
+        local b=Instance.new("TextButton"); b.Size=UDim2.new(1,0,0,38); b.BackgroundColor3=Color3.fromRGB(32,36,46); b.Text=name; b.TextColor3=Color3.new(1,1,1); b.Font=Enum.Font.GothamSemibold; b.TextSize=13; b.ZIndex=14; b.Parent=SideScroll; corner(b,10); trackConn(b.MouseButton1Click:Connect(function() selectTab(name) end)); TabButtons[name]=b
+    end
+    local function addBtn(p,lbl,txt,bg,cb) local r=Instance.new("Frame"); r.Size=UDim2.new(1,0,0,34); r.BackgroundColor3=Color3.fromRGB(30,34,44); r.ZIndex=14; r.Parent=p; corner(r,9); local l=Instance.new("TextLabel"); l.Size=UDim2.new(1,-110,1,0); l.Position=UDim2.fromOffset(10,0); l.BackgroundTransparency=1; l.Text=lbl; l.TextColor3=Color3.new(1,1,1); l.Font=Enum.Font.GothamMedium; l.TextSize=12; l.TextXAlignment=Enum.TextXAlignment.Left; l.ZIndex=15; l.Parent=r; local b=Instance.new("TextButton"); b.Size=UDim2.fromOffset(92,24); b.Position=UDim2.new(1,-100,0.5,-12); b.BackgroundColor3=bg; b.Text=txt; b.TextColor3=Color3.new(1,1,1); b.Font=Enum.Font.GothamBold; b.TextSize=11; b.ZIndex=16; b.Parent=r; corner(b,7); trackConn(b.MouseButton1Click:Connect(cb)); return b end
+    local function addBox(p,lbl,get,set,ph) local r=Instance.new("Frame"); r.Size=UDim2.new(1,0,0,34); r.BackgroundColor3=Color3.fromRGB(30,34,44); r.ZIndex=14; r.Parent=p; corner(r,9); local l=Instance.new("TextLabel"); l.Size=UDim2.new(0.42,-10,1,0); l.Position=UDim2.fromOffset(10,0); l.BackgroundTransparency=1; l.Text=lbl; l.TextColor3=Color3.new(1,1,1); l.Font=Enum.Font.GothamMedium; l.TextSize=12; l.TextXAlignment=Enum.TextXAlignment.Left; l.ZIndex=15; l.Parent=r; local tb=Instance.new("TextBox"); tb.Size=UDim2.new(0.56,-8,0,24); tb.Position=UDim2.new(0.43,0,0.5,-12); tb.BackgroundColor3=Color3.fromRGB(45,51,66); tb.Text=tostring(get() or ""); tb.PlaceholderText=ph or ""; tb.TextColor3=Color3.new(1,1,1); tb.PlaceholderColor3=Color3.fromRGB(150,160,180); tb.Font=Enum.Font.GothamMedium; tb.TextSize=11; tb.ClearTextOnFocus=false; tb.ZIndex=16; tb.Parent=r; corner(tb,7); local function sync() tb.Text=tostring(get() or "") end; table.insert(SyncCallbacks,sync); trackConn(tb.FocusLost:Connect(function() set(tb.Text); sync() end)); return tb end
+    local function addFriendPicker(p)
+        local box=Instance.new("Frame"); box.Size=UDim2.new(1,0,0,76); box.BackgroundColor3=Color3.fromRGB(30,34,44); box.ZIndex=14; box.Parent=p; corner(box,9)
+        local lbl=Instance.new("TextLabel"); lbl.Size=UDim2.new(1,-16,0,18); lbl.Position=UDim2.fromOffset(10,4); lbl.BackgroundTransparency=1; lbl.Text="Select Friends (tap to toggle)"; lbl.TextColor3=Color3.new(1,1,1); lbl.Font=Enum.Font.GothamMedium; lbl.TextSize=11; lbl.TextXAlignment=Enum.TextXAlignment.Left; lbl.ZIndex=15; lbl.Parent=box
+        local sf=Instance.new("ScrollingFrame"); sf.Size=UDim2.new(1,-16,0,46); sf.Position=UDim2.fromOffset(8,24); sf.BackgroundColor3=Color3.fromRGB(22,25,32); sf.ScrollBarThickness=4; sf.ZIndex=15; sf.Parent=box; corner(sf,7)
+        local gl=Instance.new("UIGridLayout"); gl.CellSize=UDim2.fromOffset(92,22); gl.CellPadding=UDim2.fromOffset(4,4); gl.Parent=sf
+        local function splitFriends() local t={}; for part in string.gmatch(tostring(Config.ESP.FriendNames or ""),"[^,]+") do local n=part:match("^%s*(.-)%s*$"); if n~="" then t[string.lower(n)]=n end end; return t end
+        local function rebuild()
+            for _,ch in ipairs(sf:GetChildren()) do if ch:IsA("TextButton") then ch:Destroy() end end
+            local active=splitFriends(); local list={}; for _,pl in ipairs(Players:GetPlayers()) do if pl~=LP then table.insert(list,pl.Name) end end
+            for _,name in ipairs(list) do
+                local isF=active[string.lower(name)]~=nil
+                local b=Instance.new("TextButton"); b.BackgroundColor3=isF and Color3.fromRGB(58,130,92) or Color3.fromRGB(45,51,66); b.Text=(isF and "✓ " or "+ ")..name; b.TextColor3=Color3.new(1,1,1); b.Font=Enum.Font.GothamSemibold; b.TextSize=10; b.ZIndex=16; b.Parent=sf; corner(b,6)
+                trackConn(b.MouseButton1Click:Connect(function()
+                    local m=splitFriends(); local k=string.lower(name); if m[k] then m[k]=nil else m[k]=name end
+                    local out={}; for _,v in pairs(m) do table.insert(out,v) end; table.sort(out); Config.ESP.FriendNames=table.concat(out,", "); syncAll()
+                end))
+            end
+            sf.CanvasSize=UDim2.fromOffset(0,math.max(46,gl.AbsoluteContentSize.Y+8))
+        end
+        table.insert(SyncCallbacks,rebuild); rebuild()
+        trackConn(Players.PlayerAdded:Connect(rebuild)); trackConn(Players.PlayerRemoving:Connect(rebuild))
+    end
+    local function addTog(p,get,set,lbl,cb) local r=Instance.new("Frame"); r.Size=UDim2.new(1,0,0,34); r.BackgroundColor3=Color3.fromRGB(30,34,44); r.ZIndex=14; r.Parent=p; corner(r,9); local l=Instance.new("TextLabel"); l.Size=UDim2.new(1,-68,1,0); l.Position=UDim2.fromOffset(10,0); l.BackgroundTransparency=1; l.Text=lbl; l.TextColor3=Color3.new(1,1,1); l.Font=Enum.Font.GothamMedium; l.TextSize=12; l.TextXAlignment=Enum.TextXAlignment.Left; l.ZIndex=15; l.Parent=r; local tr=Instance.new("TextButton"); tr.Size=UDim2.fromOffset(50,22); tr.Position=UDim2.new(1,-58,0.5,-11); tr.Text=""; tr.ZIndex=16; tr.Parent=r; corner(tr,11); local kn=Instance.new("Frame"); kn.Size=UDim2.fromOffset(16,16); kn.BackgroundColor3=Color3.new(1,1,1); kn.ZIndex=17; kn.Parent=tr; corner(kn,8); local function sync() local s=get(); tr.BackgroundColor3=s and Color3.fromRGB(68,175,115) or Color3.fromRGB(55,61,77); kn.Position=s and UDim2.fromOffset(31,3) or UDim2.fromOffset(3,3) end; table.insert(SyncCallbacks,sync); sync(); trackConn(tr.MouseButton1Click:Connect(function() set(not get()); sync(); if cb then cb() end end)) end
+    local function addSli(p,get,set,lbl,mn,mx,dec,cb) local m=10^(dec or 0); local c=Instance.new("Frame"); c.Size=UDim2.new(1,0,0,50); c.BackgroundColor3=Color3.fromRGB(30,34,44); c.ZIndex=14; c.Parent=p; corner(c,9); local t=Instance.new("TextLabel"); t.Size=UDim2.new(1,-20,0,20); t.Position=UDim2.fromOffset(10,3); t.BackgroundTransparency=1; t.TextColor3=Color3.new(1,1,1); t.Font=Enum.Font.GothamMedium; t.TextSize=11; t.TextXAlignment=Enum.TextXAlignment.Left; t.ZIndex=15; t.Parent=c; local tr=Instance.new("TextButton"); tr.Size=UDim2.new(1,-20,0,18); tr.Position=UDim2.fromOffset(10,25); tr.BackgroundColor3=Color3.fromRGB(48,54,70); tr.Text=""; tr.ZIndex=16; tr.Parent=c; corner(tr,9); local fl=Instance.new("Frame"); fl.Size=UDim2.new(0,0,1,0); fl.BackgroundColor3=Color3.fromRGB(95,120,255); fl.ZIndex=17; fl.Parent=tr; corner(fl,9); local function sync() local v=math.clamp(get(),mn,mx); fl.Size=UDim2.new((v-mn)/math.max(mx-mn,1e-6),0,1,0); t.Text=type(lbl)=="function" and lbl(v) or (lbl..": "..tostring(v)) end; table.insert(SyncCallbacks,sync); sync(); local d=false; local function sx(x) local v=math.floor((mn+(mx-mn)*math.clamp((x-tr.AbsolutePosition.X)/math.max(tr.AbsoluteSize.X,1),0,1))*m+0.5)/m; set(v); sync(); if cb then cb() end end; trackConn(tr.InputBegan:Connect(function(i) if i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch then d=true; sx(i.Position.X) end end)); trackConn(UIS.InputChanged:Connect(function(i) if d and (i.UserInputType==Enum.UserInputType.MouseMovement or i.UserInputType.Touch) then sx(i.Position.X) end end)); trackConn(UIS.InputEnded:Connect(function(i) if d and (i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch) then d=false end end)) end
+    local function addPicker(p,lbl,get,set)
+        local pg=p:FindFirstAncestorOfClass("ScrollingFrame"); local c=Instance.new("Frame"); c.Size=UDim2.new(1,0,0,76); c.BackgroundColor3=Color3.fromRGB(30,34,44); c.Active=true; c.ZIndex=14; c.Parent=p; corner(c,9)
+        local h=Instance.new("TextLabel"); h.Size=UDim2.new(1,-68,0,18); h.Position=UDim2.fromOffset(10,4); h.BackgroundTransparency=1; h.TextColor3=Color3.new(1,1,1); h.Font=Enum.Font.GothamMedium; h.TextSize=11; h.TextXAlignment=Enum.TextXAlignment.Left; h.ZIndex=15; h.Parent=c
+        local pv=Instance.new("Frame"); pv.Size=UDim2.fromOffset(48,16); pv.Position=UDim2.new(1,-58,0,5); pv.ZIndex=15; pv.Parent=c; corner(pv,5); stroke(pv,Color3.fromRGB(210,220,240),1)
+        local hb=Instance.new("Frame"); hb.Size=UDim2.new(1,-20,0,20); hb.Position=UDim2.fromOffset(10,26); hb.Active=true; hb.BorderSizePixel=0; hb.ZIndex=16; hb.Parent=c; corner(hb,6)
+        local hg=Instance.new("UIGradient",hb); hg.Color=ColorSequence.new({ColorSequenceKeypoint.new(0,Color3.fromHSV(0,1,1)),ColorSequenceKeypoint.new(0.17,Color3.fromHSV(0.17,1,1)),ColorSequenceKeypoint.new(0.33,Color3.fromHSV(0.33,1,1)),ColorSequenceKeypoint.new(0.5,Color3.fromHSV(0.5,1,1)),ColorSequenceKeypoint.new(0.67,Color3.fromHSV(0.67,1,1)),ColorSequenceKeypoint.new(0.83,Color3.fromHSV(0.83,1,1)),ColorSequenceKeypoint.new(1,Color3.fromHSV(1,1,1))})
+        local hc=Instance.new("Frame"); hc.Size=UDim2.new(0,6,1,4); hc.AnchorPoint=Vector2.new(0.5,0.5); hc.BackgroundColor3=Color3.new(1,1,1); hc.BorderSizePixel=0; hc.ZIndex=18; hc.Parent=hb; corner(hc,2); stroke(hc,Color3.new(0,0,0),1)
+        local sb=Instance.new("Frame"); sb.Size=UDim2.new(1,-20,0,16); sb.Position=UDim2.fromOffset(10,52); sb.Active=true; sb.BorderSizePixel=0; sb.ZIndex=16; sb.Parent=c; corner(sb,6); local sg=Instance.new("UIGradient",sb)
+        local sc=Instance.new("Frame"); sc.Size=UDim2.new(0,6,1,4); sc.AnchorPoint=Vector2.new(0.5,0.5); sc.BackgroundColor3=Color3.new(1,1,1); sc.BorderSizePixel=0; sc.ZIndex=18; sc.Parent=sb; corner(sc,2); stroke(sc,Color3.new(0,0,0),1)
+        local function sync() local hv,sv,vv=get(); hv=math.clamp(tonumber(hv) or 0,0,1); sv=math.clamp(tonumber(sv) or 0.9,0,1); vv=math.clamp(tonumber(vv) or 1,0,1); sg.Color=ColorSequence.new({ColorSequenceKeypoint.new(0,Color3.new(0,0,0)),ColorSequenceKeypoint.new(0.5,Color3.fromHSV(hv,1,1)),ColorSequenceKeypoint.new(1,Color3.new(1,1,1))}); local col=Color3.fromHSV(hv,sv,vv); pv.BackgroundColor3=col; hc.Position=UDim2.new(hv,0,0.5,0); sc.Position=UDim2.new(math.clamp(vv<0.999 and vv*0.5 or 1-sv*0.5,0,1),0,0.5,0); h.Text=string.format("%s: #%02X%02X%02X",lbl,math.floor(col.R*255+0.5),math.floor(col.G*255+0.5),math.floor(col.B*255+0.5)) end
+        table.insert(SyncCallbacks,sync); sync(); local dm,ai=nil,nil; local function stop() dm,ai=nil,nil; if pg then pg.ScrollingEnabled=true end end
+        local function ap(pos) if dm=="h" then local hx=math.clamp((pos.X-hb.AbsolutePosition.X)/math.max(hb.AbsoluteSize.X,1),0,1); local _,s,v=get(); set(hx,s,v); sync() elseif dm=="s" then local t=math.clamp((pos.X-sb.AbsolutePosition.X)/math.max(sb.AbsoluteSize.X,1),0,1); local hv=get(); local s,v=t<=0.5 and 1 or math.clamp((1-t)*2,0,1),t<=0.5 and math.clamp(t*2,0.05,1) or 1; set(hv,s,v); sync() end end
+        trackConn(hb.InputBegan:Connect(function(i) if i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch then dm,ai="h",i; if pg then pg.ScrollingEnabled=false end; ap(i.Position) end end))
+        trackConn(sb.InputBegan:Connect(function(i) if i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch then dm,ai="s",i; if pg then pg.ScrollingEnabled=false end; ap(i.Position) end end))
+        trackConn(UIS.InputChanged:Connect(function(i) if dm and (not ai or i==ai or i.UserInputType==Enum.UserInputType.MouseMovement) and (i.UserInputType==Enum.UserInputType.MouseMovement or i.UserInputType.Touch) then ap(i.Position) end end))
+        trackConn(UIS.InputEnded:Connect(function(i) if dm and (i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch) then stop() end end))
+    end
+    local savedL={Ambient=Lgt.Ambient,OutdoorAmbient=Lgt.OutdoorAmbient,Brightness=Lgt.Brightness,GlobalShadows=Lgt.GlobalShadows,FogEnd=Lgt.FogEnd,FogColor=Lgt.FogColor}
+    local function applyL() if Config.Visuals.Fullbright then Lgt.Ambient,Lgt.OutdoorAmbient,Lgt.Brightness=Color3.new(1,1,1),Color3.new(1,1,1),2.5 else Lgt.Ambient,Lgt.OutdoorAmbient,Lgt.Brightness=savedL.Ambient,savedL.OutdoorAmbient,savedL.Brightness end; pcall(function() Lgt.GlobalShadows=not Config.Visuals.PotatoMode and savedL.GlobalShadows or false end); Lgt.FogColor,Lgt.FogEnd=savedL.FogColor,Config.Visuals.NoFog and 1e6 or savedL.FogEnd end
+    local auraRig,lastFloorY=nil,nil
+    local function mkFloorPart(parent,name,shape,size,mat) local p=Instance.new("Part"); p.Name,p.Anchored,p.CanCollide,p.CanTouch,p.CanQuery,p.CastShadow,p.Shape,p.Material,p.Size,p.Parent=name,true,false,false,false,false,shape,mat or Enum.Material.Neon,size,parent; return p end
+    local function destroyAura() if auraRig and auraRig.root then pcall(function() auraRig.root:Destroy() end) end; auraRig=nil; lastFloorY=nil end
+    local function ensureAura()
+        if auraRig and auraRig.root and auraRig.root.Parent then return auraRig end; destroyAura()
+        local root=mkFloorPart(AuraFolder,"WydexAuraRig",Enum.PartType.Block,Vector3.new(0.2,0.2,0.2),Enum.Material.Neon); root.Transparency=1
+        local ring,ring2=mkFloorPart(root,"Ring",Enum.PartType.Cylinder,Vector3.new(0.06,2,2)),mkFloorPart(root,"Ring2",Enum.PartType.Cylinder,Vector3.new(0.05,2,2))
+        local orbs={}; for i=1,12 do orbs[i]=mkFloorPart(root,"Orb"..i,Enum.PartType.Ball,Vector3.new(0.32,0.32,0.32)) end
+        local rays={}; for i=1,8 do rays[i]=mkFloorPart(root,"Ray"..i,Enum.PartType.Block,Vector3.new(0.1,0.05,2)) end
+        local att=Instance.new("Attachment",root); local pe=Instance.new("ParticleEmitter",att); pe.Texture="rbxassetid://243098098"; pe.LightEmission,pe.LightInfluence=1,0; pe.Size=NumberSequence.new({NumberSequenceKeypoint.new(0,0.32),NumberSequenceKeypoint.new(1,0)}); pe.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,0.15),NumberSequenceKeypoint.new(1,1)}); pe.Lifetime,pe.Speed,pe.SpreadAngle,pe.EmissionDirection=NumberRange.new(0.45,0.85),NumberRange.new(0.6,2.2),Vector2.new(180,25),Enum.NormalId.Top
+        auraRig={root=root,ring=ring,ring2=ring2,orbs=orbs,rays=rays,pe=pe}; return auraRig
+    end
+    local function getFloorY(char,root,hum)
+        local hip=(hum and hum.HipHeight and hum.HipHeight>0) and hum.HipHeight or 2
+        local rp=RaycastParams.new(); rp.FilterType=Enum.RaycastFilterType.Exclude; rp.FilterDescendantsInstances={char,AuraFolder}
+        local hit=WS:Raycast(root.Position,Vector3.new(0,-(hip+28),0),rp)
+        if hit then lastFloorY=hit.Position.Y+0.08; return lastFloorY,true end
+        return lastFloorY,false
+    end
+    local function setAuraVisible(rig,on)
+        if not rig then return end
+        rig.pe.Enabled=on
+        if not on then rig.ring.Transparency=1; rig.ring2.Transparency=1; for _,orb in ipairs(rig.orbs) do orb.Transparency=1 end; for _,ray in ipairs(rig.rays) do ray.Transparency=1 end end
+    end
+    local noclipMap,wasNoclip,noclipConns,noclipStepConn={},false,{},nil
+    local function clearNoclipConns() for _,cn in ipairs(noclipConns) do pcall(function() cn:Disconnect() end) end; table.clear(noclipConns); if noclipStepConn then pcall(function() noclipStepConn:Disconnect() end); noclipStepConn=nil end end
+    local function applyNoclipPart(p,on) if not (p and p:IsA("BasePart")) then return end; if on then if noclipMap[p]==nil then noclipMap[p]=p.CanCollide end; p.CanCollide=false elseif noclipMap[p]~=nil then pcall(function() p.CanCollide=noclipMap[p] end); noclipMap[p]=nil end end
+    local function setNoclip(c,on)
+        clearNoclipConns()
+        if on then
+            table.clear(noclipMap)
+            if c then for _,p in ipairs(c:GetDescendants()) do applyNoclipPart(p,true) end; table.insert(noclipConns,c.DescendantAdded:Connect(function(d) if Config.Misc.Noclip then applyNoclipPart(d,true) end end)) end
+            noclipStepConn=trackConn(RunService.Stepped:Connect(function()
+                if not Config.Misc.Noclip then return end
+                local ch=LP.Character; if not ch then return end
+                for _,p in ipairs(ch:GetDescendants()) do if p:IsA("BasePart") and p.CanCollide then p.CanCollide=false end end
+            end))
+        else
+            for p,orig in pairs(noclipMap) do if p and p.Parent then pcall(function() p.CanCollide=orig end) end end
+            table.clear(noclipMap)
+        end
+    end
+    local function getAimPart(pc) if not pc then return nil end; local m=Config.Aimbot.TargetPart; if m=="Body" then return pc:FindFirstChild("UpperTorso") or pc:FindFirstChild("Torso") or pc:FindFirstChild("HumanoidRootPart") end; return pc:FindFirstChild(m) or pc:FindFirstChild("HumanoidRootPart") end
+    local function runCustomAction(a)
+        if a=="TP" then local r=LP.Character and LP.Character:FindFirstChild("HumanoidRootPart"); local c=WS.CurrentCamera; if r and c then local f=Vector3.new(c.CFrame.LookVector.X,0,c.CFrame.LookVector.Z); if f.Magnitude>0.01 then r.CFrame+=f.Unit*Config.Misc.TeleportDist end end
+        elseif a=="UP" then local r=LP.Character and LP.Character:FindFirstChild("HumanoidRootPart"); if r then r.CFrame+=Vector3.new(0,math.max(10,Config.Misc.TeleportDist*2),0) end
+        elseif a=="Aim" then Config.Aimbot.Enabled=not Config.Aimbot.Enabled elseif a=="BHop" then Config.Misc.BHop=not Config.Misc.BHop elseif a=="Aura" then Config.Aura.Enabled=not Config.Aura.Enabled elseif a=="Noclip" then Config.Misc.Noclip=not Config.Misc.Noclip elseif a=="HideUI" then forceToggleMenu() end
+    end
+    local function clearCustomBtns() for _,it in ipairs(customBtns) do if it.btn then pcall(function() it.btn:Destroy() end) end; for i=#quickRegistry,1,-1 do if quickRegistry[i].btn==it.btn then table.remove(quickRegistry,i) end end end; table.clear(customBtns) end
+    rebuildCustomBtns=function() clearCustomBtns(); Config.UI.CustomButtons=Config.UI.CustomButtons or {}; for idx,spec in ipairs(Config.UI.CustomButtons) do local id="CustomBtn_"..tostring(spec.id or idx); local act=spec.action or "TP"; local b=qBtn((spec.label or act).." #"..idx,Color3.fromRGB(48,54,74)); registerQuickBtn(id,b,UDim2.fromOffset(16,TOP_SAFE+36+((idx-1)%6)*34),function() runCustomAction(act); syncAll() end); table.insert(customBtns,{id=id,btn=b,spec=spec}) end end
+    syncAll=function()
+        for _,fn in ipairs(SyncCallbacks) do pcall(fn) end
+        QuickAimBtn.Text=Config.Aimbot.Enabled and "Aimbot: ON" or "Aimbot: OFF"; QuickBhopBtn.Text=Config.Misc.BHop and "BHop: ON" or "BHop: OFF"; QuickTpBtn.Text=string.format("TP +%gm",Config.Misc.TeleportDist)
+        for _,e in ipairs(quickRegistry) do
+            e.btn.ZIndex=Config.UI.MoveButtons and 32 or 6
+            if e.grip then e.grip.Visible=Config.UI.MoveButtons==true end
+            local bw,bh=getBtnSize(e.id,e.scaleW); e.btn.Size=UDim2.fromOffset(bw,bh)
+        end
+        pcall(applyL); applyMenuSize(false)
+        if Config.Misc.Noclip then setNoclip(LP.Character,true); wasNoclip=true elseif wasNoclip then setNoclip(LP.Character,false); wasNoclip=false end
+        if not Config.Aura.Enabled then destroyAura() end
+        local h=LP.Character and LP.Character:FindFirstChildOfClass("Humanoid"); if h and not Config.Misc.BHop and Config.Misc.OverrideSpeed then h.WalkSpeed=Config.Misc.WalkSpeed end
+        for _,pg in pairs(Pages) do refCanvas(pg) end
+    end
+    trackConn(LP.CharacterAdded:Connect(function(c) table.clear(noclipMap); clearNoclipConns(); wasNoclip=false; lastFloorY=nil; if Config.Misc.Noclip then task.defer(function() setNoclip(c,true); wasNoclip=true end) end end))
+    do local p=Pages.Aimbot; addTog(p,function() return Config.Aimbot.Enabled end,function(v) Config.Aimbot.Enabled=v end,"Enable Aimbot",syncAll); addTog(p,function() return Config.Aimbot.StickyTarget end,function(v) Config.Aimbot.StickyTarget=v end,"Sticky Target"); addTog(p,function() return Config.Aimbot.AlwaysLock end,function(v) Config.Aimbot.AlwaysLock=v end,"Always Lock"); addTog(p,function() return Config.Aimbot.TeamCheck end,function(v) Config.Aimbot.TeamCheck=v end,"Team Check"); addTog(p,function() return Config.Aimbot.WallCheck end,function(v) Config.Aimbot.WallCheck=v end,"Wall Check"); addTog(p,function() return Config.Aimbot.AllowBreakLock end,function(v) Config.Aimbot.AllowBreakLock=v end,"Free Look / Break Lock"); local m={"Head","Body","HumanoidRootPart"}; local pb; pb=addBtn(p,"Target Part",Config.Aimbot.TargetPart,Color3.fromRGB(52,58,76),function() local i=table.find(m,Config.Aimbot.TargetPart) or 1; Config.Aimbot.TargetPart=m[(i%#m)+1]; pb.Text=Config.Aimbot.TargetPart end); table.insert(SyncCallbacks,function() pb.Text=Config.Aimbot.TargetPart end); addSli(p,function() return Config.Aimbot.Smoothness end,function(v) Config.Aimbot.Smoothness=v end,"Smoothness",0.02,1,2); addSli(p,function() return Config.Aimbot.FOV end,function(v) Config.Aimbot.FOV=v end,"FOV Size",30,500,0); addTog(p,function() return Config.Aimbot.FOVCircle end,function(v) Config.Aimbot.FOVCircle=v end,"FOV Circle"); addPicker(p,"FOV Color 1",function() return Config.Aimbot.Hue,Config.Aimbot.Saturation,Config.Aimbot.Value end,function(h,s,v) Config.Aimbot.Hue,Config.Aimbot.Saturation,Config.Aimbot.Value,Config.Aimbot.Rainbow=h,s,v,false end); addPicker(p,"FOV Color 2",function() return Config.Aimbot.Hue2,Config.Aimbot.Sat2,Config.Aimbot.Val2 end,function(h,s,v) Config.Aimbot.Hue2,Config.Aimbot.Sat2,Config.Aimbot.Val2,Config.Aimbot.Rainbow=h,s,v,false end); addTog(p,function() return Config.Aimbot.GradAnim end,function(v) Config.Aimbot.GradAnim=v end,"FOV Grad Anim"); addSli(p,function() return Config.Aimbot.GradSpeed end,function(v) Config.Aimbot.GradSpeed=v end,"FOV Grad Speed",0.2,6,1); addTog(p,function() return Config.Aimbot.Rainbow end,function(v) Config.Aimbot.Rainbow=v end,"FOV Rainbow") end
+    do local p=Pages.ESP; addTog(p,function() return Config.ESP.Enabled end,function(v) Config.ESP.Enabled=v end,"Enable ESP"); addTog(p,function() return Config.ESP.TeamCheck end,function(v) Config.ESP.TeamCheck=v end,"Team Check"); local modes={"Highlight","Box","CornerBox","Skeleton","All"}; local mb; mb=addBtn(p,"ESP Mode",Config.ESP.Mode,Color3.fromRGB(68,92,220),function() local i=table.find(modes,Config.ESP.Mode) or 1; Config.ESP.Mode=modes[(i%#modes)+1]; mb.Text=Config.ESP.Mode end); table.insert(SyncCallbacks,function() mb.Text=Config.ESP.Mode end); addTog(p,function() return Config.ESP.BoxOutline end,function(v) Config.ESP.BoxOutline=v end,"2D Box / Corner"); addTog(p,function() return Config.ESP.Skeleton end,function(v) Config.ESP.Skeleton=v end,"Skeleton (R6/R15)"); addPicker(p,"ESP Color 1",function() return Config.ESP.Hue,Config.ESP.Saturation,Config.ESP.Value end,function(h,s,v) Config.ESP.Hue,Config.ESP.Saturation,Config.ESP.Value,Config.ESP.Rainbow=h,s,v,false end); addPicker(p,"ESP Color 2",function() return Config.ESP.Hue2,Config.ESP.Sat2,Config.ESP.Val2 end,function(h,s,v) Config.ESP.Hue2,Config.ESP.Sat2,Config.ESP.Val2,Config.ESP.Rainbow=h,s,v,false end); addTog(p,function() return Config.ESP.GradAnim end,function(v) Config.ESP.GradAnim=v end,"Gradient Anim"); addSli(p,function() return Config.ESP.GradSpeed end,function(v) Config.ESP.GradSpeed=v end,"Grad Speed",0.2,6,1); addTog(p,function() return Config.ESP.Rainbow end,function(v) Config.ESP.Rainbow=v end,"Rainbow ESP"); addTog(p,function() return Config.ESP.FriendEnabled end,function(v) Config.ESP.FriendEnabled=v end,"Friend ESP"); addBox(p,"Friends",function() return Config.ESP.FriendNames end,function(v) Config.ESP.FriendNames=v end,"nick1, nick2"); addFriendPicker(p); addPicker(p,"Friend Color 1",function() return Config.ESP.FriendHue,Config.ESP.FriendSat,Config.ESP.FriendVal end,function(h,s,v) Config.ESP.FriendHue,Config.ESP.FriendSat,Config.ESP.FriendVal,Config.ESP.FriendRainbow=h,s,v,false end); addPicker(p,"Friend Color 2",function() return Config.ESP.FriendHue2,Config.ESP.FriendSat2,Config.ESP.FriendVal2 end,function(h,s,v) Config.ESP.FriendHue2,Config.ESP.FriendSat2,Config.ESP.FriendVal2,Config.ESP.FriendRainbow=h,s,v,false end); addTog(p,function() return Config.ESP.FriendGradAnim end,function(v) Config.ESP.FriendGradAnim=v end,"Friend Grad Anim"); addSli(p,function() return Config.ESP.FriendGradSpeed end,function(v) Config.ESP.FriendGradSpeed=v end,"Friend Grad Speed",0.2,6,1); addTog(p,function() return Config.ESP.FriendRainbow end,function(v) Config.ESP.FriendRainbow=v end,"Friend Rainbow"); addSli(p,function() return Config.ESP.TextSize end,function(v) Config.ESP.TextSize=v end,"Text Size",8,28,0); addSli(p,function() return Config.ESP.ToolTextSize end,function(v) Config.ESP.ToolTextSize=v end,"Tool Size",8,22,0); addSli(p,function() return Config.ESP.HpBarScale end,function(v) Config.ESP.HpBarScale=v end,"HP Scale",0.5,2.5,1); addSli(p,function() return Config.ESP.GuiScale end,function(v) Config.ESP.GuiScale=v end,"Gui Scale",0.6,2,1); addTog(p,function() return Config.ESP.Tracers end,function(v) Config.ESP.Tracers=v end,"Tracers"); addTog(p,function() return Config.ESP.Outline end,function(v) Config.ESP.Outline=v end,"Highlight Outline"); addTog(p,function() return Config.ESP.Fill end,function(v) Config.ESP.Fill=v end,"Highlight Fill"); addTog(p,function() return Config.ESP.Names end,function(v) Config.ESP.Names=v end,"Names"); addTog(p,function() return Config.ESP.ShowTool end,function(v) Config.ESP.ShowTool=v end,"Show Tool"); addTog(p,function() return Config.ESP.Distance end,function(v) Config.ESP.Distance=v end,"Distance"); addTog(p,function() return Config.ESP.ShowHealth end,function(v) Config.ESP.ShowHealth=v end,"Show HP"); addTog(p,function() return Config.ESP.HealthBar end,function(v) Config.ESP.HealthBar=v end,"HP Bar"); addSli(p,function() return Config.ESP.MaxDistance end,function(v) Config.ESP.MaxDistance=v end,"Max Dist",100,2000,0) end
+    do local p=Pages.Visuals; addTog(p,function() return Config.Visuals.Fullbright end,function(v) Config.Visuals.Fullbright=v end,"Fullbright",applyL); addTog(p,function() return Config.Visuals.NoFog end,function(v) Config.Visuals.NoFog=v end,"No Fog",applyL); addTog(p,function() return Config.Visuals.PotatoMode end,function(v) Config.Visuals.PotatoMode=v end,"Potato Mode",applyL); addSli(p,function() return Config.Visuals.CameraFOV end,function(v) Config.Visuals.CameraFOV=v end,"Camera FOV",50,120,0); addTog(p,function() return Config.Visuals.Crosshair end,function(v) Config.Visuals.Crosshair=v end,"Crosshair"); addSli(p,function() return Config.Visuals.CrosshairLength end,function(v) Config.Visuals.CrosshairLength=v end,"CS Length",1,28,0); addSli(p,function() return Config.Visuals.CrosshairThickness end,function(v) Config.Visuals.CrosshairThickness=v end,"CS Thickness",1,8,0); addSli(p,function() return Config.Visuals.CrosshairGap end,function(v) Config.Visuals.CrosshairGap=v end,"CS Gap",0,24,0); addTog(p,function() return Config.Visuals.CrosshairDot end,function(v) Config.Visuals.CrosshairDot=v end,"CS Center Dot"); addTog(p,function() return Config.Visuals.CrosshairOutline end,function(v) Config.Visuals.CrosshairOutline=v end,"CS Outline"); addTog(p,function() return Config.Visuals.CrosshairDynamic end,function(v) Config.Visuals.CrosshairDynamic=v end,"CS Dynamic Gap"); addPicker(p,"CH Color 1",function() return Config.Visuals.Hue,Config.Visuals.Saturation,Config.Visuals.Value end,function(h,s,v) Config.Visuals.Hue,Config.Visuals.Saturation,Config.Visuals.Value,Config.Visuals.Rainbow=h,s,v,false end); addPicker(p,"CH Color 2",function() return Config.Visuals.Hue2,Config.Visuals.Sat2,Config.Visuals.Val2 end,function(h,s,v) Config.Visuals.Hue2,Config.Visuals.Sat2,Config.Visuals.Val2,Config.Visuals.Rainbow=h,s,v,false end); addTog(p,function() return Config.Visuals.GradAnim end,function(v) Config.Visuals.GradAnim=v end,"CH Grad Anim"); addSli(p,function() return Config.Visuals.GradSpeed end,function(v) Config.Visuals.GradSpeed=v end,"CH Grad Speed",0.2,6,1); addTog(p,function() return Config.Visuals.Rainbow end,function(v) Config.Visuals.Rainbow=v end,"CH Rainbow") end
+    do local p=Pages.Aura; addTog(p,function() return Config.Aura.Enabled end,function(v) Config.Aura.Enabled=v end,"Enable Aura",syncAll); local s={"Ring","Pulse","Orbit","Vortex","Crown","Helix","Nova"}; local sb; sb=addBtn(p,"Aura Style",Config.Aura.Style,Color3.fromRGB(68,92,220),function() local i=table.find(s,Config.Aura.Style) or 1; Config.Aura.Style=s[(i%#s)+1]; sb.Text=Config.Aura.Style end); table.insert(SyncCallbacks,function() sb.Text=Config.Aura.Style end); addSli(p,function() return Config.Aura.Radius end,function(v) Config.Aura.Radius=v end,"Aura Radius",2.2,12,1); addSli(p,function() return Config.Aura.Speed end,function(v) Config.Aura.Speed=v end,"Anim Speed",0.5,8,1); addSli(p,function() return Config.Aura.Particles end,function(v) Config.Aura.Particles=v end,"Sparks Rate",0,100,0); addTog(p,function() return Config.Aura.GradAnim end,function(v) Config.Aura.GradAnim=v end,"Pulse / Grad Anim"); addTog(p,function() return Config.Aura.Rainbow end,function(v) Config.Aura.Rainbow=v end,"Rainbow Aura"); addPicker(p,"Aura Color 1",function() return Config.Aura.Hue,Config.Aura.Saturation,Config.Aura.Value end,function(h,s,v) Config.Aura.Hue,Config.Aura.Saturation,Config.Aura.Value,Config.Aura.Rainbow=h,s,v,false end); addPicker(p,"Aura Color 2",function() return Config.Aura.Hue2,Config.Aura.Sat2,Config.Aura.Val2 end,function(h,s,v) Config.Aura.Hue2,Config.Aura.Sat2,Config.Aura.Val2,Config.Aura.Rainbow=h,s,v,false end) end
+    do local p=Pages.Buttons; addTog(p,function() return Config.UI.MoveButtons end,function(v) Config.UI.MoveButtons=v end,"Move Buttons",syncAll); local acts={"TP","UP","Aim","BHop","Aura","Noclip","HideUI"}; local ai=1; local ab; ab=addBtn(p,"Action",acts[ai],Color3.fromRGB(52,58,76),function() ai=(ai%#acts)+1; ab.Text=acts[ai] end); addBtn(p,"Custom","Add Button",Color3.fromRGB(58,130,92),function() Config.UI.CustomButtons=Config.UI.CustomButtons or {}; table.insert(Config.UI.CustomButtons,{id=os.clock(),action=acts[ai],label=acts[ai]}); rebuildCustomBtns(); syncAll() end); addBtn(p,"Custom","Remove Last",Color3.fromRGB(145,62,72),function() Config.UI.CustomButtons=Config.UI.CustomButtons or {}; local last=table.remove(Config.UI.CustomButtons); if last and Config.UI.ButtonPositions then Config.UI.ButtonPositions["CustomBtn_"..tostring(last.id)]=nil end; if last and Config.UI.ButtonSizes then Config.UI.ButtonSizes["CustomBtn_"..tostring(last.id)]=nil end; rebuildCustomBtns(); syncAll() end); addBtn(p,"Positions","Reset All",Color3.fromRGB(95,70,75),function() Config.UI.ButtonPositions={}; Config.UI.ButtonSizes={}; Config.UI.BtnWidth,Config.UI.BtnHeight=116,28; rebuildCustomBtns(); syncAll() end) end
+    do local p=Pages.Misc
+        addSli(p,function() return Config.Misc.TeleportDist end,function(v) Config.Misc.TeleportDist=v end,"TP Distance",1,100,0,syncAll)
+        addBtn(p,"Config","Save",Color3.fromRGB(58,130,92),saveConfig)
+        addBtn(p,"Config","Load",Color3.fromRGB(68,92,220),function() if loadConfig() then rebuildCustomBtns(); syncAll() end end)
+        addBtn(p,"Config","Reset",Color3.fromRGB(95,70,75),function() Config=deepCopy(DefaultConfig); rebuildCustomBtns(); saveConfig(); syncAll() end)
+        addBtn(p,"UI","Compact",Color3.fromRGB(52,58,76),function() Config.UI.Width,Config.UI.Height,Config.UI.Scale=380,240,0.85; syncAll(); applyMenuSize(true) end)
+        addBtn(p,"UI","Default",Color3.fromRGB(68,92,220),function() Config.UI.Width,Config.UI.Height,Config.UI.Scale=440,275,1; syncAll(); applyMenuSize(true) end)
+        addBtn(p,"Teleport","UP +25",Color3.fromRGB(60,105,165),function() local r=LP.Character and LP.Character:FindFirstChild("HumanoidRootPart"); if r then r.CFrame+=Vector3.new(0,25,0) end end)
+        addBtn(p,"Panic","OFF",Color3.fromRGB(185,55,65),function() Config.Aimbot.Enabled,Config.Aura.Enabled,Config.UI.MoveButtons,Config.Misc.FakeLag,Config.Misc.Spinbot,Config.Misc.Fly,Config.Misc.Noclip,Config.Misc.BHop,Config.Misc.AutoJump,Config.Misc.WallHop=false,false,false,false,false,false,false,false,false,false; destroyAura(); setNoclip(LP.Character,false); wasNoclip=false; local r=LP.Character and LP.Character:FindFirstChild("HumanoidRootPart"); if r then r.Anchored=false end; local h=LP.Character and LP.Character:FindFirstChildOfClass("Humanoid"); if h then h.WalkSpeed,h.JumpPower,h.PlatformStand,h.AutoRotate=16,50,false,true end; syncAll() end)
+        addBtn(p,"Char","Respawn",Color3.fromRGB(80,88,110),function() local h=LP.Character and LP.Character:FindFirstChildOfClass("Humanoid"); if h then h.Health=0 end end)
+        addSli(p,function() return Config.UI.Scale end,function(v) Config.UI.Scale=v end,"Scale",0.35,1.5,2,function() applyMenuSize(false) end)
+        addSli(p,function() return Config.UI.Width end,function(v) Config.UI.Width=v end,"Width",280,1100,0,function() applyMenuSize(false) end)
+        addSli(p,function() return Config.UI.Height end,function(v) Config.UI.Height=v end,"Height",180,760,0,function() applyMenuSize(false) end)
+        addTog(p,function() return Config.Misc.OverrideSpeed end,function(v) Config.Misc.OverrideSpeed=v end,"Override Speed")
+        addSli(p,function() return Config.Misc.WalkSpeed end,function(v) Config.Misc.WalkSpeed=v end,"WalkSpeed",16,120,0)
+        addTog(p,function() return Config.Misc.OverrideJump end,function(v) Config.Misc.OverrideJump=v end,"Override Jump")
+        addSli(p,function() return Config.Misc.JumpPower end,function(v) Config.Misc.JumpPower=v end,"JumpPower",50,200,0)
+        addTog(p,function() return Config.Misc.Spinbot end,function(v) Config.Misc.Spinbot=v end,"Spinbot")
+        addSli(p,function() return Config.Misc.SpinSpeed end,function(v) Config.Misc.SpinSpeed=v end,"Spin Speed",1,80,0)
+        addTog(p,function() return Config.Misc.WallHop end,function(v) Config.Misc.WallHop=v end,"WallHop")
+        addTog(p,function() return Config.Misc.BHop end,function(v) Config.Misc.BHop=v end,"BHop",syncAll)
+        addSli(p,function() return Config.Misc.BHopBoost end,function(v) Config.Misc.BHopBoost=v end,"BHop Boost",1,25,0)
+        addSli(p,function() return Config.Misc.BHopMaxSpeed end,function(v) Config.Misc.BHopMaxSpeed=v end,"BHop Max Speed",20,160,0)
+        addTog(p,function() return Config.Misc.BHopAutoJump end,function(v) Config.Misc.BHopAutoJump=v end,"BHop AutoJump")
+        addTog(p,function() return Config.Misc.AutoJump end,function(v) Config.Misc.AutoJump=v end,"Auto Jump")
+        addTog(p,function() return Config.Misc.FakeLag end,function(v) Config.Misc.FakeLag=v end,"Fake Lag",syncAll)
+        local lagModes={"Freeze","Jitter"}; local lmb; lmb=addBtn(p,"FakeLag Mode",Config.Misc.FakeLagMode,Color3.fromRGB(52,58,76),function() local i=table.find(lagModes,Config.Misc.FakeLagMode) or 1; Config.Misc.FakeLagMode=lagModes[(i%#lagModes)+1]; lmb.Text=Config.Misc.FakeLagMode end)
+        table.insert(SyncCallbacks,function() lmb.Text=Config.Misc.FakeLagMode end)
+        addSli(p,function() return Config.Misc.FakeLagInterval end,function(v) Config.Misc.FakeLagInterval=v end,"FakeLag Interval",0.05,1.0,2)
+        addSli(p,function() return Config.Misc.FakeLagHold end,function(v) Config.Misc.FakeLagHold=v end,"FakeLag Hold",0.02,0.5,2)
+        addSli(p,function() return Config.Misc.FakeLagJitter end,function(v) Config.Misc.FakeLagJitter=v end,"FakeLag Jitter",0.2,6,1)
+        addTog(p,function() return Config.Misc.Fly end,function(v) Config.Misc.Fly=v end,"Fly",syncAll)
+        addSli(p,function() return Config.Misc.FlySpeed end,function(v) Config.Misc.FlySpeed=v end,"Fly Speed",16,160,0)
+        addTog(p,function() return Config.Misc.InfiniteJump end,function(v) Config.Misc.InfiniteJump=v end,"Inf Jump")
+        addTog(p,function() return Config.Misc.Noclip end,function(v) Config.Misc.Noclip=v end,"Noclip",syncAll)
+        addTog(p,function() return Config.Misc.AntiAFK end,function(v) Config.Misc.AntiAFK=v end,"Anti-AFK")
+    end
+    pcall(function() if loadConfig() then rebuildCustomBtns() end end); pcall(syncAll); selectTab("Aimbot"); for _,pg in pairs(Pages) do pcall(refCanvas,pg) end
+    ScreenGui.Enabled=true; Main.Visible=menuOpen
+    local genv=getgenv and getgenv() or _G
+    genv.WydexHubEnv={Players=Players,RunService=RunService,UIS=UIS,WS=WS,Lgt=Lgt,VU=VU,Http=Http,LP=LP,Config=Config,ScreenGui=ScreenGui,HighlightFolder=HighlightFolder,AuraFolder=AuraFolder,OverlayLayer=OverlayLayer,fovFrame=fovFrame,fovGrad=fovGrad,Crosshair=Crosshair,applyCrosshair=applyCrosshair,corner=corner,stroke=stroke,getVP=getVP,ensureAura=ensureAura,destroyAura=destroyAura,getFloorY=getFloorY,setAuraVisible=setAuraVisible,setNoclip=setNoclip,getAimPart=getAimPart,noclipMap=noclipMap,wasNoclip=wasNoclip,aimHoldActive=aimHoldActive,lockSuppressedUntil=lockSuppressedUntil,updateEspPreview=updateEspPreview,updateChPreview=updateChPreview,trackConn=trackConn}
+end)
+
+task.spawn(function()
+    local genv=getgenv and getgenv() or _G
+    local deadline=os.clock()+120
+    repeat task.wait(0.2) until genv.WydexHubEnv or os.clock()>deadline
+    local env=genv.WydexHubEnv
+    if not env then warn("[WydexHub] Ключ не введён, движок не запущен"); return end
+
+    local Players,RunService,UIS,WS,VU=env.Players,env.RunService,env.UIS,env.WS,env.VU
+    local LP,Config,ScreenGui,HighlightFolder,AuraFolder,OverlayLayer=env.LP,env.Config,env.ScreenGui,env.HighlightFolder,env.AuraFolder,env.OverlayLayer
+    local fovFrame,fovGrad,Crosshair,applyCrosshair=env.fovFrame,env.fovGrad,env.Crosshair,env.applyCrosshair
+    local corner,stroke,getVP,ensureAura,destroyAura,getFloorY,setAuraVisible,setNoclip,getAimPart=env.corner,env.stroke,env.getVP,env.ensureAura,env.destroyAura,env.getFloorY,env.setAuraVisible,env.setNoclip,env.getAimPart
+    local noclipMap,lockSuppressedUntil,trackConn=env.noclipMap,env.lockSuppressedUntil,env.trackConn
+    local wasNoclip=env.wasNoclip
+
+    trackConn(LP.Idled:Connect(function() if Config.Misc.AntiAFK then pcall(function() VU:CaptureController(); VU:ClickButton2(Vector2.zero) end) end end))
+    local espCache={}
+    local function mkLine() local f=Instance.new("Frame"); f.AnchorPoint=Vector2.new(0.5,0.5); f.BorderSizePixel=0; f.Visible=false; f.ZIndex=4; f.Parent=OverlayLayer; local s=stroke(f,Color3.fromRGB(8,10,14),1); return f,s end
+    local function getEsp(plr)
+        if espCache[plr] then return espCache[plr] end
+        local hl=Instance.new("Highlight",HighlightFolder); hl.DepthMode,hl.Enabled=Enum.HighlightDepthMode.AlwaysOnTop,false
+        local bb=Instance.new("BillboardGui",ScreenGui); bb.AlwaysOnTop,bb.Enabled=true,false
+        local lbl=Instance.new("TextLabel",bb); lbl.BackgroundTransparency,lbl.Font,lbl.TextStrokeColor3,lbl.TextStrokeTransparency=1,Enum.Font.GothamBold,Color3.fromRGB(8,10,14),0
+        local tl=Instance.new("TextLabel",bb); tl.BackgroundTransparency,tl.Font,tl.TextStrokeColor3,tl.TextStrokeTransparency,tl.TextColor3=1,Enum.Font.GothamMedium,Color3.fromRGB(8,10,14),0,Color3.fromRGB(215,225,245)
+        local bg=Instance.new("Frame",bb); bg.AnchorPoint,bg.BackgroundColor3,bg.BorderSizePixel=Vector2.new(0.5,0),Color3.fromRGB(20,22,28),0; corner(bg,3); stroke(bg,Color3.fromRGB(8,10,14),1)
+        local fl=Instance.new("Frame",bg); fl.Size,fl.BorderSizePixel=UDim2.fromScale(1,1),0; corner(fl,3)
+        local tr,trs=mkLine()
+        local boxLines={}; for i=1,12 do local lf,ls=mkLine(); boxLines[i]={lf,ls} end
+        espCache[plr]={hl=hl,bb=bb,lbl=lbl,tl=tl,bg=bg,fl=fl,tr=tr,trs=trs,boxLines=boxLines}
+        return espCache[plr]
+    end
+    local function hideEsp(e) if not e then return end; e.hl.Enabled,e.bb.Enabled,e.tr.Visible=false,false,false; for _,it in ipairs(e.boxLines) do it[1].Visible=false end end
+    local function drawSeg(seg,a,b,col,th) local f,s=seg[1],seg[2]; local d=b-a; if d.Magnitude<2 then f.Visible=false; return end; f.Visible=true; f.BackgroundColor3=col; f.Size=UDim2.fromOffset(d.Magnitude,th or 1.6); f.Position=UDim2.fromOffset((a.X+b.X)*0.5,(a.Y+b.Y)*0.5); f.Rotation=math.deg(math.atan2(d.Y,d.X)); s.Thickness=0.7 end
+    local function team(plr) return not plr or plr==LP or (Config.Aimbot.TeamCheck and LP.Team and plr.Team==LP.Team) end
+    local function espTeam(plr) return not plr or plr==LP or (Config.ESP.TeamCheck and LP.Team and plr.Team==LP.Team) end
+    local function isFriend(plr)
+        if not plr or not Config.ESP.FriendEnabled then return false end
+        local ok,res=pcall(function() return LP:IsFriendsWith(plr.UserId) end); if ok and res then return true end
+        local raw=tostring(Config.ESP.FriendNames or ""); if raw=="" then return false end
+        local n1,d1=string.lower(plr.Name),string.lower(plr.DisplayName)
+        for token in string.gmatch(raw,"[^,;%s]+") do local t=string.lower(token); if t==n1 or t==d1 then return true end end
+        return false
+    end
+    local jumpWin=0; trackConn(UIS.JumpRequest:Connect(function() jumpWin=os.clock()+0.35; if Config.Misc.InfiniteJump then local h=LP.Character and LP.Character:FindFirstChildOfClass("Humanoid"); if h then h:ChangeState(Enum.HumanoidStateType.Jumping) end end end))
+    trackConn(RunService.Stepped:Connect(function(_,dt)
+        local c=LP.Character; local h=c and c:FindFirstChildOfClass("Humanoid"); local r=c and c:FindFirstChild("HumanoidRootPart"); local cam=WS.CurrentCamera
+        if Config.Misc.Noclip then
+            if c then for _,p in ipairs(c:GetDescendants()) do if p:IsA("BasePart") then if noclipMap[p]==nil then noclipMap[p]=p.CanCollide end; if p.CanCollide then p.CanCollide=false end end end end
+            wasNoclip=true; env.wasNoclip=true
+        elseif wasNoclip then setNoclip(c,false); wasNoclip=false; env.wasNoclip=false end
+        if h and r and Config.Misc.Fly then
+            h.PlatformStand=false; local mv=h.MoveDirection; local fv=Vector3.zero
+            if cam and mv.Magnitude>0.05 then local lm=cam.CFrame:VectorToObjectSpace(mv); local fw=cam.CFrame.LookVector; local rt=Vector3.new(cam.CFrame.RightVector.X,0,cam.CFrame.RightVector.Z); if rt.Magnitude>0.001 then rt=rt.Unit end; local d=fw*(-lm.Z)+rt*lm.X; if UIS:IsKeyDown(Enum.KeyCode.Space) then d+=Vector3.yAxis end; if UIS:IsKeyDown(Enum.KeyCode.LeftControl) then d-=Vector3.yAxis end; if d.Magnitude>0.001 then fv=d.Unit*Config.Misc.FlySpeed end end
+            r.AssemblyLinearVelocity=fv; if Config.Misc.Noclip and fv.Magnitude>0.1 then r.CFrame+=fv.Unit*math.min(Config.Misc.FlySpeed*dt*0.25,0.6) end
+        end
+    end))
+
+    local bhopSpd,wasGr,spinA,sticky,dynSpread,lastBhopJump=16,false,0,nil,0,0
+    local lagNextToggle,lagHoldUntil,lagAnchorCF,lagActive=0,0,nil,false
+    local rng=Random.new()
+
+    trackConn(RunService.RenderStepped:Connect(function(dt)
+        local ok,err=pcall(function()
+            local cam=WS.CurrentCamera; if not cam then return end; local clk,vp=os.clock(),getVP(); local ctr=Vector2.new(vp.X*0.5,vp.Y*0.5); local c=LP.Character; local h=c and c:FindFirstChildOfClass("Humanoid"); local r=c and c:FindFirstChild("HumanoidRootPart")
+            local moveRatio=r and math.clamp(Vector3.new(r.AssemblyLinearVelocity.X,0,r.AssemblyLinearVelocity.Z).Magnitude/22,0,1) or 0; local airBonus=(h and h.FloorMaterial==Enum.Material.Air) and 0.45 or 0; local targetSpread=Config.Visuals.CrosshairDynamic and math.clamp((moveRatio+airBonus)*9,0,12) or 0; dynSpread+=(targetSpread-dynSpread)*math.clamp(dt*14,0,1)
+            local ch1=Config.Visuals.Rainbow and Color3.fromHSV((clk*0.12)%1,1,1) or Color3.fromHSV(Config.Visuals.Hue,Config.Visuals.Saturation,Config.Visuals.Value); local ch2=Config.Visuals.Rainbow and Color3.fromHSV((clk*0.12+0.35)%1,1,1) or Color3.fromHSV(Config.Visuals.Hue2,Config.Visuals.Sat2,Config.Visuals.Val2)
+            local chSeq=ColorSequence.new({ColorSequenceKeypoint.new(0,ch1),ColorSequenceKeypoint.new(0.5,ch1:Lerp(ch2,0.5)),ColorSequenceKeypoint.new(1,ch2)}); local chShift=Config.Visuals.GradAnim and math.sin(clk*Config.Visuals.GradSpeed)*0.35 or 0
+            Crosshair.root.Visible=Config.Visuals.Crosshair; if Config.Visuals.Crosshair then applyCrosshair(Crosshair,ctr.X,ctr.Y,Config.Visuals.CrosshairLength,Config.Visuals.CrosshairThickness,Config.Visuals.CrosshairGap+dynSpread,Config.Visuals.CrosshairDot,Config.Visuals.CrosshairOutline,chSeq,chShift) end
+            if Config.Aura.Enabled and r and h and h.Health>0 then
+                local rig=ensureAura(); local floorY,hasFloor=getFloorY(c,r,h); local grounded=hasFloor and h.FloorMaterial~=Enum.Material.Air
+                if not grounded then setAuraVisible(rig,false)
+                else
+                    rig.pe.Enabled=true
+                    local style,spd,rad=Config.Aura.Style or "Ring",Config.Aura.Speed,Config.Aura.Radius; local origin=Vector3.new(r.Position.X,floorY,r.Position.Z)
+                    local a1=Config.Aura.Rainbow and Color3.fromHSV((clk*0.18)%1,1,1) or Color3.fromHSV(Config.Aura.Hue,Config.Aura.Saturation,Config.Aura.Value); local a2=Config.Aura.Rainbow and Color3.fromHSV((clk*0.18+0.42)%1,1,1) or Color3.fromHSV(Config.Aura.Hue2,Config.Aura.Sat2,Config.Aura.Val2); local wave=Config.Aura.GradAnim and (0.5+0.5*math.sin(clk*spd*2.4)) or 0.5; local col=a1:Lerp(a2,wave)
+                    rig.root.CFrame,rig.pe.Rate,rig.pe.Color=CFrame.new(origin),Config.Aura.Particles,ColorSequence.new({ColorSequenceKeypoint.new(0,a1),ColorSequenceKeypoint.new(0.5,col),ColorSequenceKeypoint.new(1,a2)})
+                    local flatRot=CFrame.Angles(0,clk*spd,math.rad(90)); local showRing,showRing2,showOrbs,showRays=false,false,false,false
+                    if style=="Ring" then showRing,showRing2=true,true; rig.ring.Size,rig.ring.Color,rig.ring.Transparency=Vector3.new(0.06,rad*2,rad*2),a1,0.18+0.2*wave; rig.ring.CFrame=CFrame.new(origin)*flatRot; rig.ring2.Size,rig.ring2.Color,rig.ring2.Transparency=Vector3.new(0.05,rad*1.45,rad*1.45),a2,0.35+0.25*(1-wave); rig.ring2.CFrame=CFrame.new(origin)*CFrame.Angles(0,-clk*spd*1.3,math.rad(90))
+                    elseif style=="Pulse" then showRing,showRing2=true,true; local p1=(clk*spd*0.35)%1; local p2=(p1+0.5)%1; rig.ring.Size,rig.ring.Color,rig.ring.Transparency=Vector3.new(0.06,math.max(0.6,rad*2*(0.25+p1*0.85)),math.max(0.6,rad*2*(0.25+p1*0.85))),a1:Lerp(a2,p1),0.15+p1*0.75; rig.ring.CFrame=CFrame.new(origin+Vector3.new(0,0.02,0))*CFrame.Angles(0,0,math.rad(90)); rig.ring2.Size,rig.ring2.Color,rig.ring2.Transparency=Vector3.new(0.05,math.max(0.6,rad*2*(0.25+p2*0.85)),math.max(0.6,rad*2*(0.25+p2*0.85))),a2:Lerp(a1,p2),0.15+p2*0.75; rig.ring2.CFrame=CFrame.new(origin+Vector3.new(0,0.05,0))*CFrame.Angles(0,0,math.rad(90))
+                    elseif style=="Orbit" then showRing,showOrbs=true,true; rig.ring.Size,rig.ring.Color,rig.ring.Transparency=Vector3.new(0.05,rad*2,rad*2),a1,0.55; rig.ring.CFrame=CFrame.new(origin)*flatRot; for i,orb in ipairs(rig.orbs) do local ang=clk*spd+(i-1)*(math.pi*2/#rig.orbs); local pos=origin+Vector3.new(math.cos(ang)*rad,0.14+0.16*math.sin(clk*spd*2+i),math.sin(ang)*rad); orb.Color,orb.Transparency,orb.Size=(i%2==0) and a2 or a1,0.12,Vector3.new(0.36,0.36,0.36); orb.CFrame=CFrame.new(pos) end
+                    elseif style=="Vortex" then showRing,showRays,showOrbs=true,true,true; rig.ring.Size,rig.ring.Color,rig.ring.Transparency=Vector3.new(0.05,rad*1.9,rad*1.9),a2,0.45; rig.ring.CFrame=CFrame.new(origin)*flatRot; for i,ray in ipairs(rig.rays) do local ang=clk*spd*1.4+(i-1)*(math.pi*2/#rig.rays); local len=rad*0.92; local mid=origin+Vector3.new(math.cos(ang)*len*0.5,0.04,math.sin(ang)*len*0.5); ray.Color,ray.Transparency,ray.Size=(i%2==0) and a2 or a1,0.25+0.25*math.sin(clk*4+i),Vector3.new(0.12,0.04,len); ray.CFrame=CFrame.lookAt(mid,mid+Vector3.new(math.cos(ang),0,math.sin(ang))) end; for i,orb in ipairs(rig.orbs) do local ang=-clk*spd*1.8+(i-1)*(math.pi*2/#rig.orbs); local rOrb=rad*(0.45+0.55*((i%4)/3)); local pos=origin+Vector3.new(math.cos(ang)*rOrb,0.12+0.05*(i%3),math.sin(ang)*rOrb); orb.Color,orb.Transparency,orb.Size=a1:Lerp(a2,(i-1)/#rig.orbs),0.2,Vector3.new(0.24,0.24,0.24); orb.CFrame=CFrame.new(pos) end
+                    elseif style=="Crown" then showRing,showOrbs=true,true; rig.ring.Size,rig.ring.Color,rig.ring.Transparency=Vector3.new(0.05,rad*1.6,rad*1.6),a1,0.4; rig.ring.CFrame=CFrame.new(origin)*flatRot; for i,orb in ipairs(rig.orbs) do local ang=clk*spd*0.9+(i-1)*(math.pi*2/#rig.orbs); local hOff=0.45+math.max(0,math.sin(clk*spd*2+i))*1.4; local pos=origin+Vector3.new(math.cos(ang)*rad*0.85,hOff,math.sin(ang)*rad*0.85); orb.Color,orb.Transparency,orb.Size=a1:Lerp(a2,i/#rig.orbs),0.1,Vector3.new(0.32,0.32,0.32); orb.CFrame=CFrame.new(pos) end
+                    elseif style=="Helix" then showOrbs=true; for i,orb in ipairs(rig.orbs) do local ang=clk*spd*1.5+(i-1)*(math.pi*2/#rig.orbs); local hOff=0.2+((i-1)/#rig.orbs)*2.6; local pos=origin+Vector3.new(math.cos(ang)*rad*0.72,hOff,math.sin(ang)*rad*0.72); orb.Color,orb.Transparency,orb.Size=(i%2==0) and a2 or a1,0.15,Vector3.new(0.28,0.28,0.28); orb.CFrame=CFrame.new(pos) end
+                    elseif style=="Nova" then showRing,showRays=true,true; rig.ring.Size,rig.ring.Color,rig.ring.Transparency=Vector3.new(0.06,rad*(1.4+0.6*wave),rad*(1.4+0.6*wave)),col,0.25; rig.ring.CFrame=CFrame.new(origin)*flatRot; for i,ray in ipairs(rig.rays) do local ang=clk*spd*0.6+(i-1)*(math.pi*2/#rig.rays); local len=rad*1.25; local mid=origin+Vector3.new(math.cos(ang)*len*0.5,0.08,math.sin(ang)*len*0.5); ray.Color,ray.Transparency,ray.Size=a1:Lerp(a2,i/#rig.rays),0.2,Vector3.new(0.14,0.05,len); ray.CFrame=CFrame.lookAt(mid,mid+Vector3.new(math.cos(ang),0,math.sin(ang))) end end
+                    rig.ring.Transparency=showRing and rig.ring.Transparency or 1; rig.ring2.Transparency=showRing2 and rig.ring2.Transparency or 1; for _,orb in ipairs(rig.orbs) do orb.Transparency=showOrbs and orb.Transparency or 1 end; for _,ray in ipairs(rig.rays) do ray.Transparency=showRays and ray.Transparency or 1 end
+                end
+            else destroyAura() end
+
+            local aimActive=Config.Aimbot.Enabled and (Config.Aimbot.AlwaysLock or (env.aimHoldActive==true) or UIS:IsMouseButtonPressed(Enum.UserInputType.MouseButton2))
+            if not aimActive then lockSuppressedUntil=0; sticky=nil end
+            fovFrame.Visible=Config.Aimbot.FOVCircle and Config.Aimbot.Enabled
+            if fovFrame.Visible then
+                fovFrame.Size,fovFrame.Position=UDim2.fromOffset(Config.Aimbot.FOV*2,Config.Aimbot.FOV*2),UDim2.fromOffset(ctr.X,ctr.Y)
+                local f1=Config.Aimbot.Rainbow and Color3.fromHSV((clk*0.12)%1,1,1) or Color3.fromHSV(Config.Aimbot.Hue,Config.Aimbot.Saturation,Config.Aimbot.Value)
+                local f2=Config.Aimbot.Rainbow and Color3.fromHSV((clk*0.12+0.35)%1,1,1) or Color3.fromHSV(Config.Aimbot.Hue2,Config.Aimbot.Sat2,Config.Aimbot.Val2)
+                fovGrad.Color=ColorSequence.new({ColorSequenceKeypoint.new(0,f1),ColorSequenceKeypoint.new(0.5,f1:Lerp(f2,0.5)),ColorSequenceKeypoint.new(1,f2)})
+                fovGrad.Rotation=(Config.Aimbot.GradAnim and (clk*Config.Aimbot.GradSpeed*45)%360 or 0)
+            end
+            if aimActive and clk>=lockSuppressedUntil and cam.CameraType~=Enum.CameraType.Scriptable then
+                local function vpPart(pl)
+                    if team(pl) then return nil end
+                    local pc=pl.Character; local ph=pc and pc:FindFirstChildOfClass("Humanoid"); local pt=getAimPart(pc)
+                    if not (ph and ph.Health>0 and pt) then return nil end
+                    local sp,onScreen=cam:WorldToViewportPoint(pt.Position)
+                    if not onScreen or sp.Z<=0.05 then return nil end
+                    local radius=Config.Aimbot.FOV*(Config.Aimbot.StickyTarget and 1.35 or 1)
+                    local distPx=(Vector2.new(sp.X,sp.Y)-ctr).Magnitude
+                    if distPx>radius then return nil end
+                    if Config.Aimbot.WallCheck then
+                        local rp=RaycastParams.new(); rp.FilterType=Enum.RaycastFilterType.Exclude; rp.FilterDescendantsInstances={LP.Character,cam,AuraFolder}; rp.IgnoreWater=true
+                        local delta=pt.Position-cam.CFrame.Position
+                        if delta.Magnitude>0.5 then
+                            local hit=WS:Raycast(cam.CFrame.Position,delta.Unit*delta.Magnitude,rp)
+                            if hit and not hit.Instance:IsDescendantOf(pc) then return nil end
+                        end
+                    end
+                    return pt,distPx
+                end
+                local bp=(Config.Aimbot.StickyTarget and sticky) and vpPart(sticky) or nil
+                if not bp then
+                    sticky=nil; local bestDist=Config.Aimbot.FOV
+                    for _,pl in ipairs(Players:GetPlayers()) do local pt,d=vpPart(pl); if pt and d<bestDist then bestDist,bp,sticky=d,pt,pl end end
+                end
+                if bp then
+                    local goal=CFrame.lookAt(cam.CFrame.Position,bp.Position)
+                    local alpha=math.clamp(Config.Aimbot.Smoothness*math.clamp(dt*60,0.25,2),0.02,1)
+                    cam.CFrame=cam.CFrame:Lerp(goal,alpha)
+                end
+            end
+
+            if h and r then
+                local air=h.FloorMaterial==Enum.Material.Air or clk<=jumpWin; local gr=not air
+                local maxBhop=math.max(Config.Misc.WalkSpeed,Config.Misc.BHopMaxSpeed)
+                local baseSpd=Config.Misc.OverrideSpeed and Config.Misc.WalkSpeed or 16
+                if not Config.Misc.BHop then
+                    bhopSpd=baseSpd
+                    if not Config.Misc.Fly then h.WalkSpeed=baseSpd end
+                elseif not Config.Misc.Fly then
+                    h.PlatformStand=false
+                    local horizVel=Vector3.new(r.AssemblyLinearVelocity.X,0,r.AssemblyLinearVelocity.Z)
+                    if gr and not wasGr then
+                        bhopSpd=math.clamp(math.max(bhopSpd,horizVel.Magnitude)+Config.Misc.BHopBoost,baseSpd,maxBhop)
+                    elseif gr then
+                        bhopSpd=math.max(baseSpd,bhopSpd-8*dt)
+                    end
+                    bhopSpd=math.min(bhopSpd,maxBhop)
+                    h.WalkSpeed=bhopSpd
+                    if h.MoveDirection.Magnitude>0.05 then
+                        local wishDir=h.MoveDirection.Unit
+                        local targetHoriz=wishDir*bhopSpd
+                        local lerpRate=air and 7.5 or 11
+                        local nextHoriz=horizVel:Lerp(targetHoriz,math.clamp(dt*lerpRate,0,1))
+                        if nextHoriz.Magnitude>maxBhop then nextHoriz=nextHoriz.Unit*maxBhop end
+                        r.AssemblyLinearVelocity=Vector3.new(nextHoriz.X,r.AssemblyLinearVelocity.Y,nextHoriz.Z)
+                    end
+                    if gr and Config.Misc.BHopAutoJump and h.MoveDirection.Magnitude>0.05 and (clk-lastBhopJump)>0.14 then
+                        lastBhopJump=clk; h.UseJumpPower=true; h.JumpPower=math.max(h.JumpPower,Config.Misc.JumpPower); h:ChangeState(Enum.HumanoidStateType.Jumping)
+                    end
+                end
+                if Config.Misc.AutoJump and gr and h.MoveDirection.Magnitude>0.05 and (clk-lastBhopJump)>0.14 then
+                    lastBhopJump=clk; h:ChangeState(Enum.HumanoidStateType.Jumping)
+                end
+                wasGr=gr
+                if Config.Misc.OverrideJump then h.UseJumpPower=true; h.JumpPower=Config.Misc.JumpPower end
+                if Config.Misc.Spinbot then spinA=(spinA+Config.Misc.SpinSpeed*dt*10)%360; h.AutoRotate=false; r.CFrame=CFrame.new(r.Position)*CFrame.Angles(0,math.rad(spinA),0)*CFrame.Angles(math.rad(Config.Misc.SpinPitch),0,0) else h.AutoRotate=true end
+
+                if Config.Misc.FakeLag and not Config.Misc.Fly then
+                    if not lagActive and clk>=lagNextToggle then
+                        lagActive=true; lagHoldUntil=clk+Config.Misc.FakeLagHold; lagAnchorCF=r.CFrame; r.Anchored=true
+                    elseif lagActive then
+                        if Config.Misc.FakeLagMode=="Jitter" and lagAnchorCF then
+                            local j=Config.Misc.FakeLagJitter*0.25
+                            r.CFrame=lagAnchorCF*CFrame.new(rng:NextNumber(-j,j),0,rng:NextNumber(-j,j))
+                        elseif lagAnchorCF then
+                            r.CFrame=lagAnchorCF
+                        end
+                        if clk>=lagHoldUntil then
+                            lagActive=false; r.Anchored=false; lagNextToggle=clk+Config.Misc.FakeLagInterval
+                        end
+                    end
+                elseif lagActive then
+                    lagActive=false; r.Anchored=false
+                end
+            end
+
+            local c1=Config.ESP.Rainbow and Color3.fromHSV((clk*0.12)%1,1,1) or Color3.fromHSV(Config.ESP.Hue,Config.ESP.Saturation,Config.ESP.Value); local c2=Config.ESP.Rainbow and Color3.fromHSV((clk*0.12+0.35)%1,1,1) or Color3.fromHSV(Config.ESP.Hue2,Config.ESP.Sat2,Config.ESP.Val2); local mix=Config.ESP.GradAnim and (0.5+0.5*math.sin(clk*Config.ESP.GradSpeed)) or 0.5; local shift=Config.ESP.GradAnim and math.sin(clk*Config.ESP.GradSpeed)*0.35 or 0; local col=c1:Lerp(c2,mix)
+            local f1=Config.ESP.FriendRainbow and Color3.fromHSV((clk*0.12)%1,1,1) or Color3.fromHSV(Config.ESP.FriendHue,Config.ESP.FriendSat,Config.ESP.FriendVal); local f2=Config.ESP.FriendRainbow and Color3.fromHSV((clk*0.12+0.35)%1,1,1) or Color3.fromHSV(Config.ESP.FriendHue2,Config.ESP.FriendSat2,Config.ESP.FriendVal2); local fMix=Config.ESP.FriendGradAnim and (0.5+0.5*math.sin(clk*Config.ESP.FriendGradSpeed)) or 0.5; local fCol=f1:Lerp(f2,fMix)
+            local orig=Vector2.new(ctr.X,vp.Y-12); local gs,hs,ts,tts=Config.ESP.GuiScale,Config.ESP.HpBarScale,Config.ESP.TextSize,Config.ESP.ToolTextSize; local mode=Config.ESP.Mode or "Highlight"
+            for _,pl in ipairs(Players:GetPlayers()) do
+                if pl==LP then hideEsp(espCache[pl]); continue end
+                local friend=isFriend(pl)
+                if not friend and espTeam(pl) then hideEsp(espCache[pl]); continue end
+                local e=getEsp(pl); local pc=pl.Character; local pr=pc and pc:FindFirstChild("HumanoidRootPart"); local ph=pc and pc:FindFirstChildOfClass("Humanoid"); local dist=pr and (pr.Position-cam.CFrame.Position).Magnitude or math.huge
+                local activeEsp=Config.ESP.Enabled or friend
+                if not (activeEsp and pc and pr and ph and ph.Health>0 and dist<=Config.ESP.MaxDistance) then hideEsp(e); continue end
+                local pCol=friend and fCol or col; local useHl=(mode=="Highlight" or mode=="All")
+                e.hl.Adornee,e.hl.Enabled,e.hl.OutlineColor,e.hl.FillColor,e.hl.OutlineTransparency,e.hl.FillTransparency=pc,useHl and (Config.ESP.Outline or Config.ESP.Fill),pCol,pCol,(useHl and Config.ESP.Outline) and Config.ESP.OutlineTransparency or 1,(useHl and Config.ESP.Fill) and Config.ESP.FillTransparency or 1
+                local parts={}; if friend then table.insert(parts,"[FRIEND]") end; if Config.ESP.Names then table.insert(parts,pl.DisplayName) end; if Config.ESP.ShowHealth then table.insert(parts,string.format("[%d/%d HP]",ph.Health,ph.MaxHealth)) end; if Config.ESP.Distance then table.insert(parts,string.format("[%dm]",dist)) end
+                local tool=pc:FindFirstChildOfClass("Tool"); local tt=Config.ESP.ShowTool and tool and "["..tool.Name.."]" or ""; local nh,th,bh=math.max(18,ts+6),tt~="" and math.max(14,tts+4) or 0,math.max(4,math.floor(6*hs+0.5)); local gap=Config.ESP.HealthBar and 4 or 0
+                e.bb.Adornee,e.bb.Size,e.bb.StudsOffset,e.bb.Enabled=pc:FindFirstChild("Head") or pr,UDim2.fromOffset(math.floor(220*gs+0.5),math.floor((nh+th+gap+(Config.ESP.HealthBar and bh or 0))*gs+0.5)),Vector3.new(0,3.2+0.5*gs,0),#parts>0 or tt~="" or Config.ESP.HealthBar
+                e.lbl.Visible,e.lbl.Size,e.lbl.TextSize,e.lbl.Text,e.lbl.TextColor3=#parts>0,UDim2.new(1,0,0,math.floor(nh*gs+0.5)),math.max(8,math.floor(ts*gs+0.5)),table.concat(parts," "),pCol
+                e.tl.Visible,e.tl.Position,e.tl.Size,e.tl.TextSize,e.tl.Text=tt~="",UDim2.fromOffset(0,math.floor(nh*gs+0.5)),UDim2.new(1,0,0,math.floor(th*gs+0.5)),math.max(8,math.floor(tts*gs+0.5)),tt
+                local hr=math.clamp(ph.Health/math.max(ph.MaxHealth,1),0,1); e.bg.Visible,e.bg.Position,e.bg.Size,e.fl.Size,e.fl.BackgroundColor3=Config.ESP.HealthBar,UDim2.new(0.5,0,0,math.floor((nh+th+gap)*gs+0.5)),UDim2.new(math.clamp(0.76*hs,0.35,1),0,0,math.max(3,math.floor(bh*gs+0.5))),UDim2.fromScale(hr,1),Color3.fromRGB(220,65,65):Lerp(Color3.fromRGB(68,210,120),hr)
+                for _,it in ipairs(e.boxLines) do it[1].Visible=false end
+                local segIdx=1; local function to2D(wp) local sp=cam:WorldToViewportPoint(wp); return sp.Z>0.05 and Vector2.new(sp.X,sp.Y) or nil end
+                if Config.ESP.BoxOutline and (mode=="Box" or mode=="CornerBox" or mode=="All") then
+                    local cf,sz=pr.CFrame,Vector3.new(4,5.4,2.5); local c1p,c2p=to2D((cf*CFrame.new(-sz.X*0.5,sz.Y*0.5,0)).Position),to2D((cf*CFrame.new(sz.X*0.5,-sz.Y*0.5,0)).Position)
+                    if c1p and c2p then
+                        local x0,x1=math.min(c1p.X,c2p.X),math.max(c1p.X,c2p.X); local y0,y1=math.min(c1p.Y,c2p.Y),math.max(c1p.Y,c2p.Y)
+                        if mode=="CornerBox" then
+                            local cw,ch=(x1-x0)*0.25,(y1-y0)*0.25; local pts={{Vector2.new(x0,y0),Vector2.new(x0+cw,y0)},{Vector2.new(x0,y0),Vector2.new(x0,y0+ch)},{Vector2.new(x1,y0),Vector2.new(x1-cw,y0)},{Vector2.new(x1,y0),Vector2.new(x1,y0+ch)},{Vector2.new(x0,y1),Vector2.new(x0+cw,y1)},{Vector2.new(x0,y1),Vector2.new(x0,y1-ch)},{Vector2.new(x1,y1),Vector2.new(x1-cw,y1)},{Vector2.new(x1,y1),Vector2.new(x1,y1-ch)}}
+                            for _,pair in ipairs(pts) do if segIdx<=#e.boxLines then drawSeg(e.boxLines[segIdx],pair[1],pair[2],pCol,1.8); segIdx+=1 end end
+                        else
+                            local pts={{Vector2.new(x0,y0),Vector2.new(x1,y0)},{Vector2.new(x1,y0),Vector2.new(x1,y1)},{Vector2.new(x1,y1),Vector2.new(x0,y1)},{Vector2.new(x0,y1),Vector2.new(x0,y0)}}
+                            for _,pair in ipairs(pts) do if segIdx<=#e.boxLines then drawSeg(e.boxLines[segIdx],pair[1],pair[2],pCol,1.5); segIdx+=1 end end
+                        end
+                    end
+                end
+                if Config.ESP.Skeleton and (mode=="Skeleton" or mode=="All") then
+                    local head=pc:FindFirstChild("Head"); local torso=pc:FindFirstChild("Torso") or pc:FindFirstChild("UpperTorso")
+                    local la=pc:FindFirstChild("Left Arm") or pc:FindFirstChild("LeftUpperArm"); local ra=pc:FindFirstChild("Right Arm") or pc:FindFirstChild("RightUpperArm")
+                    local ll=pc:FindFirstChild("Left Leg") or pc:FindFirstChild("LeftLowerLeg"); local rl=pc:FindFirstChild("Right Leg") or pc:FindFirstChild("RightLowerLeg")
+                    for _,prP in ipairs({{head,torso},{torso,la},{torso,ra},{torso,ll},{torso,rl}}) do if prP[1] and prP[2] and segIdx<=#e.boxLines then local a,b=to2D(prP[1].Position),to2D(prP[2].Position); if a and b then drawSeg(e.boxLines[segIdx],a,b,pCol,1.5); segIdx+=1 end end end
+                end
+                if Config.ESP.Tracers then local sp=cam:WorldToViewportPoint(pr.Position); if sp.Z>0.05 then local dst=Vector2.new(sp.X,sp.Y); local d=dst-orig; e.tr.Visible,e.tr.BackgroundColor3,e.tr.Size,e.tr.Position,e.tr.Rotation=d.Magnitude>2,pCol,UDim2.fromOffset(d.Magnitude,2),UDim2.fromOffset((orig.X+dst.X)*0.5,(orig.Y+dst.Y)*0.5),math.deg(math.atan2(d.Y,d.X)) else e.tr.Visible=false end else e.tr.Visible=false end
+            end
+            pcall(env.updateEspPreview,c1,c2,clk,shift); pcall(env.updateChPreview,chSeq,chShift,Config.Visuals.CrosshairGap+(Config.Visuals.CrosshairDynamic and (3+math.sin(clk*3)*2.5) or 0))
+        end)
+        if not ok then warn("[WydexHub] ", err) end
+    end))
+end)
